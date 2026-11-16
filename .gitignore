@@ -1,0 +1,36 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Keep directory structure, ignore heavy DRISHTI-GS dataset files
+data/DRISHTI-GS/*
+!data/DRISHTI-GS/.gitkeep
+
+# Generated results/figures (optional: keep .gitkeep, ignore generated PNGs)
+results/figures/*
+!results/figures/.gitkeep
+
+# LaTeX build artifacts
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+docs/*.fdb_latexmk
+docs/*.fls
+docs/*.synctex.gz
+
+# IDE / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
