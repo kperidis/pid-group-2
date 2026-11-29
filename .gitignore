@@ -29,6 +29,9 @@ docs/*.fdb_latexmk
 docs/*.fls
 docs/*.synctex.gz
 
+# Personal individual seguimiento reports (keep local, do not commit)
+docs/seguimiento_*
+
 # IDE / OS files
 .vscode/
 .idea/
