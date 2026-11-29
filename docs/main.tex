@@ -17,60 +17,61 @@
 \usepackage{booktabs}
 \usepackage{float}
 \usepackage{graphicx}
+\graphicspath{{docs/}{./}}
 \usepackage[colorlinks=true, allcolors=blue]{hyperref}
 
 \title{Automated Glaucoma Assessment via Optic Disk and Cup\\
 Segmentation from Monocular Retinal Images}
 \author{Konstantinos Peridis \and Paula Ben\'itez Baeza\\
 \small Procesamiento de Im\'agenes Digitales (PID) --- Universidad de Sevilla --- Group 2}
-\date{November 19, 2026 \\ \small (Version 1 --- Seguimiento 2)}
+\date{November 29, 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-\noindent Glaucoma is a progressive, asymptomatic optic neuropathy and one of the leading causes of irreversible blindness worldwide. Because specialized 3-D imaging modalities such as optical coherence tomography (OCT) are costly for large-scale primary screening, monocular color fundus photography provides a practical, non-invasive alternative for computer-aided triage. This project presents a didactic, classical digital image processing implementation of the optic disk (OD) and optic cup (OC) segmentation framework introduced by Joshi, Sivaswamy, and Krishnadas (2011), evaluated on the 101-image DRISHTI-GS benchmark dataset. In this first implementation and documentation version (Phase 2), we have built an end-to-end prototype in Python and OpenCV covering: (i) unsupervised OD localization inside an eroded field-of-view combining vessel-closed Red-channel intensity with Green-channel Black-Hat vascular convergence density; (ii) localized region-based Chan--Vese active contour segmentation over a three-channel intensity and texture representation; (iii) CIE $L^*a^*b^*$ pallor extraction paired with Rutovitz Crossing-Number skeletonization, Region-of-Support vessel bend (\emph{r-bend}) detection, and closed periodic cubic spline interpolation for cup delineation; and (iv) estimation of vertical and area cup-to-disk ratios (vCDR and aCDR). Preliminary evaluation across all 101 images shows 81.6\% (Test) and 81.2\% (Training) sensitivity at a $\text{vCDR}\ge 0.55$ threshold, while ground-truth comparisons against four clinical experts clarify why single-threshold vCDR fails on healthy macrodiscs and motivate Phase 3 mask-level evaluation and parameter refinement.
+\noindent Glaucoma is a progressive optic neuropathy and a leading cause of permanent blindness worldwide. Because specialized retinal tomography remains expensive for routine primary care, color fundus photography offers a practical alternative for early screening. This paper presents and evaluates a classical digital image processing pipeline for optic disk and optic cup segmentation following the approach of Joshi, Sivaswamy, and Krishnadas. The optic disk is located from bright-tissue and blood-vessel convergence cues and segmented using a multi-channel localized Chan--Vese active contour model. Within the disk, the optic cup is segmented by combining color pallor with morphological blood-vessel extraction, centerline skeleton splitting, vessel bend detection, and closed periodic spline fitting, from which vertical and area cup-to-disk ratios are computed. Full-resolution evaluation against specialist consensus masks on the DRISHTI-GS dataset shows that the outer disk contour matches human specialist agreement, while showing how inner rim margins, pallor contrast, and natural anatomical variation shape cup estimates and ratio-based screening.
+\end{abstract}
 
 \vspace{0.35cm}
-\noindent \textbf{Keywords:} glaucoma prescreening, optic disk segmentation, optic cup segmentation, Chan--Vese active contour, vessel r-bends, cup-to-disk ratio.
-\end{abstract}
+\noindent \textbf{Keywords:} glaucoma prescreening, optic disk segmentation, optic cup segmentation, Chan--Vese active contour, vessel r-bends, Hausdorff distance, cup-to-disk ratio.
 
 \section{Introduction}
 
-Glaucoma is characterized by the progressive degeneration of retinal ganglion cell axons, leading to structural deformation of the optic nerve head (ONH)---known as the optic disk (OD)---and irreversible visual field loss \cite{joshi2011}. Because the disease progresses asymptomatically in its early stages, large-scale preventive screening is vital. While 3-D modalities such as Optical Coherence Tomography (OCT) and Heidelberg Retina Tomography (HRT) directly measure cup depth, their high hardware cost restricts them to specialist clinics. Monocular Color Fundus Imaging (CFI) offers an affordable, non-invasive alternative suitable for population-level prescreening \cite{joshi2011,sivaswamy2014}.
+Glaucoma causes a gradual loss of retinal ganglion cell axons, which reshapes the optic nerve head (ONH), called the optic disk (OD), and leads to permanent visual field loss \cite{joshi2011}. Because early stages rarely produce symptoms, broad screening is important. Three-dimensional imaging systems like Optical Coherence Tomography (OCT) and Heidelberg Retina Tomography (HRT) measure cup depth directly, yet their cost keeps them mostly in specialist clinics. Color Fundus Imaging (CFI) gives a low-cost alternative suitable for routine prescreening \cite{joshi2011,sivaswamy2014}.
 
-Within an automated prescreening workflow, OD and optic cup (OC) segmentation serves primarily as a \emph{triage and quantitative support tool} rather than a standalone clinical diagnosis. Ophthalmologists confirm glaucoma by combining intra-ocular pressure, visual field testing, and patient history alongside morphological assessment of the ONH. Providing reliable automated OD/OC boundaries enables reproducible estimation of the vertical Cup-to-Disk Ratio (vCDR), area ratio (aCDR), and neuroretinal rim geometry (such as the Disc Damage Likelihood Scale \cite{spaeth2002}), helping clinicians prioritize suspect cases.
+In an automated prescreening workflow, OD and optic cup (OC) segmentation works as a quantitative triage aid rather than a standalone clinical diagnosis. Ophthalmologists confirm glaucoma using intraocular pressure, visual field exams, and clinical history alongside ONH shape. Reliable automated OD and OC boundaries let us compute the vertical Cup-to-Disk Ratio (vCDR), area ratio (aCDR), and neuroretinal rim width (such as the Disc Damage Likelihood Scale \cite{spaeth2002}) to help prioritize suspect cases.
 
-The objective of this project (Group 2, \emph{Procesamiento de Im\'agenes Digitales}) is to study, implement, and evaluate the classical image processing pipeline of Joshi et al.~\cite{joshi2011} in a modular and didactic manner using the public \textbf{DRISHTI-GS} dataset \cite{sivaswamy2014}. DRISHTI-GS comprises 101 OD-centered monocular retinal images split into 50 \texttt{Training} images (32 Glaucoma, 18 Normal) and 51 \texttt{Test} images (38 Glaucoma, 13 Normal). Each image includes ground-truth annotations from four clinical glaucoma experts: per-pixel agreement soft maps (\texttt{ODsegSoftmap} and \texttt{cupsegSoftmap} taking discrete values $\{0,64,128,191,255\}$ for 0--4 experts), averaged contours, and individual expert vCDR measurements stored in \texttt{cdrValues.txt}.
+This project (Group 2, \emph{Procesamiento de Im\'agenes Digitales}) studies, implements, and evaluates the classical image processing pipeline of Joshi et al.~\cite{joshi2011} on the public \textbf{DRISHTI-GS} dataset \cite{sivaswamy2014}. DRISHTI-GS contains 101 OD-centered monocular retinal images (70 Glaucoma, 31 Normal), distributed by the dataset authors in two subsets of 50 and 51 images for machine-learning benchmarks. Since our classical pipeline is unsupervised and uses no parameter training, we evaluate all 101 scans together as one dataset. Each image comes with annotations from four glaucoma specialists: per-pixel agreement soft maps (taking values $\{0,64,128,191,255\}$ for 0--4 experts), averaged contours, and four individual expert vCDR values.
 
-Our shared code and documentation are maintained in GitHub at \url{https://github.com/kperidis/pid-group-2}. At the current milestone (Phase 2 --- Seguimiento 2), a working end-to-end prototype exists in \texttt{notebooks/\allowbreak PID\_\allowbreak ODandCupSegmentation.ipynb}, alongside this first formal draft of the technical documentation.
+Our shared code and documentation are hosted on GitHub at \url{https://github.com/kperidis/pid-group-2}.
 
 \section{Theoretical Framework}
 
 \subsection{Optic Nerve Head Anatomy and Clinical Parameters}
 
-In a 2-D color fundus image, the Optic Disk appears as a bright circular or slightly elliptical region divided into two concentric structures: a central, paler depression called the \emph{optic cup} (pallor region), and a surrounding pinkish-orange tissue ring called the \emph{neuroretinal rim}, where nerve fibers bend inward toward the optic nerve \cite{joshi2011}. Loss of nerve fibers widens the cup and thins the rim---particularly at the superior (top) and inferior (bottom) poles.
+In a 2-D color fundus image, the Optic Disk appears as a bright circular or slightly oval region split into two concentric parts: a pale central depression called the \emph{optic cup}, and a surrounding pinkish-orange ring called the \emph{neuroretinal rim}, where nerve fibers bend into the optic nerve \cite{joshi2011}. As nerve fibers are lost, the cup widens and the rim thins, especially at the superior (top) and inferior (bottom) poles.
 
-Consequently, the \textbf{vertical Cup-to-Disk Ratio (vCDR)} and \textbf{area Cup-to-Disk Ratio (aCDR)} are defined as:
+From these masks, the \textbf{vertical Cup-to-Disk Ratio (vCDR)} and \textbf{area Cup-to-Disk Ratio (aCDR)} are defined as:
 \begin{equation}
 \text{vCDR} = \frac{D_{\text{cup},\,v}}{D_{\text{OD},\,v}}, \qquad
 \text{aCDR} = \frac{\text{Area}(\text{OC})}{\text{Area}(\text{OD})},
 \end{equation}
-where $D_{\text{cup},\,v}$ and $D_{\text{OD},\,v}$ denote the vertical diameters (bounding heights) of the cup and disk masks, respectively. Although a high vCDR (e.g., $\ge 0.55$--$0.60$) correlates with glaucoma risk, clinical studies \cite{joshi2011,spaeth2002} emphasize that vCDR alone exhibits high physiological variability across healthy individuals: naturally large optic disks (physiological macrodiscs) often exhibit large vCDRs without pathology, whereas focal rim notching can cause visual field damage at a low vCDR. Accurate segmentation of the full OD and OC contours is therefore essential to preserve rim shape information beyond a single scalar threshold.
+where $D_{\text{cup},\,v}$ and $D_{\text{OD},\,v}$ are the vertical heights of the cup and disk masks. A high vCDR (such as $\ge 0.55$--$0.60$) correlates with glaucoma risk, but clinical studies \cite{joshi2011,spaeth2002} point out that healthy eyes vary widely. Naturally large optic disks (physiological macrodiscs) can have large vCDRs without disease, while focal rim notching can cause damage even when vCDR stays low. Segmenting the full OD and OC boundaries therefore preserves rim geometry that a single ratio misses.
 
 \subsection{Optic Disk Segmentation}
 
-Extracting the OD boundary accurately is challenged by two image-level phenomena: (1) major retinal blood vessels crossing the disk rim introduce strong local intensity gradients unrelated to the true boundary, and (2) pathological \emph{peripapillary atrophy} near the disk often shares similar brightness with the OD, causing global intensity models to over-segment \cite{joshi2011}.
+Finding the OD boundary cleanly is difficult for two main reasons: major blood vessels crossing the rim create sharp local edges unrelated to the true border, and peripapillary atrophy around the disk often matches the disk brightness, causing simple intensity thresholds to spill outward \cite{joshi2011}.
 
 \paragraph{Vessel Suppression and Multidimensional Features.}
-Because hemoglobin strongly absorbs green light while retinal tissue reflects red light, the Red channel maximizes OD-to-background contrast whereas the Green channel maximizes blood vessel contrast \cite{gonzalez2018,joshi2011}. To prevent vessel edges from distracting the contour, dark vessels narrower than a structuring element $B$ are inpainted using morphological closing \cite{gonzalez2018}:
+Hemoglobin absorbs green light strongly while retinal tissue reflects red light, so the Red channel maximizes OD-to-background contrast whereas the Green channel highlights blood vessels \cite{gonzalez2018,joshi2011}. To stop vessel edges from pulling the contour, dark vessels narrower than a structuring element $B$ are filled in using morphological closing \cite{gonzalez2018}:
 \begin{equation}
 I \bullet B = (I \oplus B) \ominus B.
 \end{equation}
-To discriminate the smooth OD interior from mottled atrophy, Joshi et al.~\cite{joshi2011} stack the vessel-closed Red plane with two texture planes into a vector-valued image $\mathbf{I}:\Omega \to \mathbb{R}^d$ ($d=3$). In the reference paper, texture channels combine fine-scale Gaussian smoothing ($\sigma \in \{\sqrt{2},2,2\sqrt{2}\}$) and isotropic zero-DC harmonic filters proposed by Schmid \cite{schmid2001}.
+To separate the smooth disk interior from mottled atrophy, Joshi et al.~\cite{joshi2011} stack the vessel-closed Red plane with two texture planes into a three-channel image $\mathbf{I}:\Omega \to \mathbb{R}^d$ ($d=3$). In the paper, the texture channels combine fine Gaussian smoothing ($\sigma \in \{\sqrt{2},2,2\sqrt{2}\}$) with isotropic harmonic filters from Schmid \cite{schmid2001}.
 
 \paragraph{Localized Vector-Valued Chan--Vese Active Contour.}
-Edge-based active contours (snakes) are sensitive to initialization and local vessel minima. The region-based Chan--Vese (C-V) model \cite{chan2001} instead evolves a closed curve $C$---represented implicitly as the zero level set $\{\mathbf{x}\in\Omega : \phi(\mathbf{x})=0\}$ of a Lipschitz signed distance function $\phi$---by minimizing intensity variance inside and outside $C$. Because retinal illumination varies smoothly across the OD, a purely global mean model fails \cite{joshi2011,lankton2008}. Defining a local circular neighborhood kernel $\kappa(\mathbf{x},\mathbf{y}) = 1$ for $\|\mathbf{x}-\mathbf{y}\|\le r$ (and $0$ otherwise) across $d$ feature channels yields the localized vector-valued energy at point $\mathbf{x}$ \cite{joshi2011}:
+Edge-based snakes easily get trapped on vessel edges or depend heavily on initialization. The region-based Chan--Vese (C-V) model \cite{chan2001} instead evolves a closed curve $C$, represented implicitly as the zero level set $\{\mathbf{x}\in\Omega : \phi(\mathbf{x})=0\}$ of a signed distance function $\phi$, by minimizing intensity variance inside and outside $C$. Because background illumination changes smoothly across the fundus, a single global mean model fails \cite{joshi2011,lankton2008}. Restricting averages to a circular neighborhood $\kappa(\mathbf{x},\mathbf{y}) = 1$ for $\|\mathbf{x}-\mathbf{y}\|\le r$ (and $0$ otherwise) across $d$ channels gives the localized vector-valued energy at $\mathbf{x}$ \cite{joshi2011}:
 \begin{equation}
 \begin{aligned}
 \overline{E}_{\mathbf{x}}(\mathbf{h}^+, \mathbf{h}^-, \phi) &=
@@ -86,57 +87,75 @@ where $e^+(\mathbf{x})$ and $e^-(\mathbf{x})$ measure the weighted multi-channel
 
 \subsection{Optic Cup Segmentation via Pallor and Vessel Bends (\emph{r-Bends})}
 
-Segmenting the optic cup from a single 2-D image is substantially harder than OD segmentation because depth gradients are absent and brightness transitions between cup and neuroretinal rim are often faint \cite{joshi2011}. Joshi et al.\ fuse two complementary cues:
+Segmenting the optic cup from a single 2-D image is much harder than OD segmentation because depth cues are absent and brightness changes between cup and rim are often faint \cite{joshi2011}. Joshi et al.\ combine two visual cues.
 
-\begin{enumerate}
-    \item \textbf{Pallor Appearance:} Within the OD, the central cup appears brighter and less vascularized (less red) than the surrounding rim. Converting the ROI to the perceptually uniform \textbf{CIE $L^*a^*b^*$} color space decouples lightness ($L^*$) from green--red chromaticity ($a^*$), making high-$L^*$, low-$a^*$ pixels reliable inner anchors for the pallor zone.
-    \item \textbf{Anatomical Vessel Bends (\emph{r-Bends}):} Small blood vessels bend (``kink'') as they drop over the cup wall from the neuroretinal rim into the excavation \cite{joshi2011}. Vessels inside the OD are segmented via morphological Black-Hat filtering:
-    \begin{equation}
-    \text{BlackHat}(I) = (I \bullet B) - I,
-    \end{equation}
-    which isolates dark vessels thinner than structuring element $B$. Thinning the binary vessel mask to 1-pixel skeletons yields a centerline graph. To split the graph at branch bifurcations without breaking sharp corners, the \textbf{Rutovitz 8-connected Crossing Number} \cite{rutovitz1966} is computed around each foreground pixel $p$:
-    \begin{equation}
-    CN(p) = \sum_{k=0}^{7} \mathbb{I}\!\left(P_k = 0 \;\land\; P_{(k+1)\bmod 8} = 1\right),
-    \end{equation}
-    where $P_0,\dots,P_7$ are the 8-neighbors in clockwise order. Pixels with $CN \ge 3$ mark true bifurcations and are removed, whereas bends retain $CN = 2$ and remain intact inside individual curve segments. Along each segment, the bend angle $\theta(i)$ between vectors from pixel $\mathbf{p}_i$ to the centers of mass of two surrounding Region-of-Support (ROS) arms is evaluated; sharp local angle minima near the pallor boundary constitute \emph{relevant bends} (\emph{r-bends}). Finally, a closed periodic spline interpolates through the detected \emph{r-bends} and pallor anchors in sectors where bends are absent (typically nasal/temporal quadrants).
-\end{enumerate}
+\paragraph{Pallor Appearance.}
+Inside the OD, the central cup tends to be brighter and less vascularized than the surrounding rim. Converting the ROI to the perceptually uniform \textbf{CIE $L^*a^*b^*$} color space separates lightness ($L^*$) from green--red color ($a^*$), so high-$L^*$, low-$a^*$ pixels serve as inner anchors for the pallor zone.
+
+\paragraph{Anatomical Vessel Bends (\emph{r-Bends}).}
+Small blood vessels bend as they drop over the cup wall from the rim into the excavation \cite{joshi2011}. Vessels inside the OD are extracted via morphological Black-Hat filtering:
+\begin{equation}
+\text{BlackHat}(I) = (I \bullet B) - I,
+\end{equation}
+which isolates dark vessels thinner than structuring element $B$. Thinning the binary vessel mask to 1-pixel skeletons produces a centerline graph. To split the graph at branch forks without breaking sharp corners, the \textbf{Rutovitz 8-connected Crossing Number} \cite{rutovitz1966} is computed at each foreground pixel $p$:
+\begin{equation}
+CN(p) = \sum_{k=0}^{7} \mathbb{I}\!\left(P_k = 0 \;\land\; P_{(k+1)\bmod 8} = 1\right),
+\end{equation}
+where $P_0,\dots,P_7$ are the 8-neighbors in clockwise order. Pixels with $CN \ge 3$ mark branch junctions and are removed, whereas bends keep $CN = 2$ and remain intact inside curve segments. Along each segment, the angle $\theta(i)$ between vectors from pixel $\mathbf{p}_i$ to the centers of mass of two surrounding Region-of-Support (ROS) arms is measured; sharp local minima near the pallor edge form \emph{relevant bends} (\emph{r-bends}). A closed periodic spline then interpolates through these bends and falls back to pallor anchors in sectors without bends.
 
 \subsection{Evaluation Methodology}
 
-Following Joshi et al.~\cite{joshi2011} (Sec.~IV-B), automated segmentation should be benchmarked against clinical ground truth using area overlap and parameter estimation error:
+Following Joshi et al.~\cite{joshi2011} and the DRISHTI-GS multi-annotator protocol \cite{sivaswamy2014}, we evaluate OD, OC, and neuroretinal rim ($\text{OD}\setminus\text{OC}$) masks at native full image resolution across four metric families.
+
+\paragraph{SoftMap Consensus and Gray Zone.}
+Each DRISHTI-GS SoftMap image stores 0--4 specialist votes as $\{0, 64, 128, 191, 255\}$. Thresholding at $\ge 191$ gives the standard $\ge 3/4$ majority ground truth (\texttt{GT}), while $\ge 64$ ($\ge 1/4$ union) and $255$ ($4/4$ core) show specialist spread. Outer boundaries are extracted using OpenCV external contours and 360$^\circ$ ray-casting. The \emph{Gray-Zone Share} measures what fraction of mismatched pixels ($\text{FP}+\text{FN}$) lies inside $\{64, 128, 191\}$ where at least one doctor disagreed, versus unanimous errors ($0/4$ or $4/4$).
+
+\paragraph{Precision and Recall.}
 \begin{equation}
 \text{Precision} = \frac{\text{TP}}{\text{TP}+\text{FP}}, \qquad
-\text{Recall} = \frac{\text{TP}}{\text{TP}+\text{FN}}, \qquad
-F_1 = \frac{2\,\text{Precision}\cdot\text{Recall}}{\text{Precision}+\text{Recall}},
+\text{Recall} = \frac{\text{TP}}{\text{TP}+\text{FN}}.
 \end{equation}
-together with the radial contour distance $D$ and absolute errors $|\widehat{\text{vCDR}} - \text{vCDR}_{\text{GT}}|$ and $|\widehat{\text{aCDR}} - \text{aCDR}_{\text{GT}}|$ across all four experts and their consensus average.
+Precision checks how much of our colored mask actually lies inside \texttt{GT}, dropping when the mask spills outside (too big). Recall checks how much of the doctors' \texttt{GT} we covered, dropping when the mask stops short (too small). Looking at both prevents size errors from hiding inside a height ratio.
 
-\section{Implementation (Version 1 --- Phase 2 Prototype)}
+\paragraph{Dice ($F_1$), IoU, and Soft Dice.}
+\begin{equation}
+\text{Dice} = \frac{2\,\text{TP}}{2\,\text{TP}+\text{FP}+\text{FN}}, \qquad
+\text{IoU} = \frac{\text{TP}}{\text{TP}+\text{FP}+\text{FN}}.
+\end{equation}
+Dice equals twice the overlap divided by the sum of both mask areas ($0$ to $1$), giving one overall overlap score unaffected by the large dark background. Soft Dice replaces the hard $3/4$ cutoff with continuous specialist vote fractions $\{0, 0.25, 0.5, 0.75, 1.0\}$.
 
-The Phase 2 Minimum Viable Product (MVP) is implemented in Python~3 inside \texttt{notebooks/\allowbreak PID\_\allowbreak ODandCupSegmentation.ipynb} using OpenCV (\texttt{cv2}), NumPy, SciPy (\texttt{CubicSpline}, \texttt{cKDTree}), scikit-image (\texttt{skeletonize}), and Matplotlib. Rather than duplicating raw source code here, we summarize the five modular stages of the pipeline and document how v1 adapts Joshi et al.~\cite{joshi2011}.
+\paragraph{95th-Percentile Hausdorff Distance ($\text{HD}_{95}$) and Radial Gap ($D$).}
+From outer contour pixels $\partial P$ and $\partial G$, bidirectional nearest-neighbor Euclidean distances are computed via \texttt{cKDTree}, and $\text{HD}_{95}$ takes their 95th percentile in pixels. Area metrics like Dice can stay high on large disks even when one side shifts inward, while standard ($100\%$) Hausdorff distance is easily skewed by one stray pixel. Using the 95th percentile captures real boundary separation while filtering out the worst $5\%$ of noisy spikes. Alongside it, 360$^\circ$ outward rays from the \texttt{GT} centroid (Nasal $0^\circ$, Superior $90^\circ$, Temporal $180^\circ$, Inferior $270^\circ$) measure mean radial gap $D$ and directional bias.
 
-\subsection{Pipeline Architecture}
+\paragraph{Clinical Ratio Agreement and ROC-AUC.}
+We also evaluate $|\widehat{\text{vCDR}} - \overline{\text{vCDR}}_{\text{exp}}|$ against the 4-doctor $[\min,\max]$ range and compute threshold-free ROC curves across all cutoffs, avoiding the healthy-macrodisc bias of a single fixed cutoff.
+
+\section{Implementation}
+
+The classical segmentation pipeline is implemented in Python using OpenCV, NumPy, SciPy, and scikit-image, and is structured into five sequential stages. Below we summarize each processing stage, highlight its adaptations from Joshi et al.~\cite{joshi2011}, and describe the full-resolution evaluation and intermediate-stage inspection methodology.
+
+\subsection{Segmentation Pipeline}
 
 \begin{enumerate}
-    \item \textbf{OD Localization and ROI Extraction (\texttt{localize\_and\_crop\_od\_roi}):} Masks the circular retinal field of view (FOV) from black background borders, erodes it inward by 15\% of FOV diameter (\texttt{safe\_fov}) to discard bright peripheral camera glare, and combines a vessel-closed Red brightness map with a Green Black-Hat vascular convergence density map ($\text{score} = \text{bright} \times (0.35 + 0.65\,\text{density})$). A square ROI of half-width $0.16\,\text{FOV\_diam}$ around the peak is resized to $400\times 400$ pixels.
-    \item \textbf{Multidimensional OD Features} (\texttt{build\_od\_multidimensional\_features}): Generates a $400\times 400\times 3$ normalized tensor comprising: (i) $(25\times 25)$ elliptical morphological closing + Gaussian smoothing on the Red channel (\texttt{f1\_red}); (ii) maximum absolute response of a 6-orientation OpenCV Gabor bank ($\theta \in \{0^\circ,30^\circ,\dots,150^\circ\}$, \texttt{f2\_gabor}); and (iii) $(15\times 15)$ local intensity standard deviation (\texttt{f3\_std}).
-    \item \textbf{Optic Disk Segmentation (\texttt{segment\_optic\_disk\_joshi}):} Downsamples features to $200\times 200$, initializes the level-set $\phi$ via central Otsu thresholding and signed distance transform, and evolves the localized vector-valued Chan--Vese model ($k_{\text{local}} = 49\times 49$ box window via \texttt{cv.blur}, weights $(1.0, 0.35, 0.35)$, 120 iterations with periodic SDF re-initialization). The main central component is selected, converted to its convex hull, and smoothed via \texttt{cv.fitEllipse}.
-    \item \textbf{Optic Cup Segmentation} (\texttt{segment\_optic\_cup\_joshi}, \texttt{detect\_rbends\_joshi}, \texttt{fit\_cup\_spline\_through\_rbends}): Extracts vessels inside the OD via multi-scale Green Black-Hat ($11\times 11$ and $21\times 21$, 80th percentile). Simultaneously extracts pallor in CIE $L^*a^*b^*$ using vessel-closed $0.45\,L^*_{\text{norm}} + 0.55\,(255-a^*)_{\text{norm}}$, thresholded at $\mu + 0.68\sigma$ inside an eroded OD mask (\texttt{eroded\_od}). When nasal vessels shift the pallor hull horizontally beyond $0.11\,W_{\text{OD}}$, bilateral vertical symmetry is applied. Vessel skeletons split via Rutovitz $CN \le 2$ are scanned with a fixed Region of Support ($\text{ros\_len}=6$ px) for bend minima ($\theta \in [65^\circ,152^\circ]$, prominence $\ge 10^\circ$) within $0.28\text{--}0.84\,R_{\text{OD}}$ near the pallor hull. A closed periodic \texttt{CubicSpline} replaces pallor anchors within $\pm 22^\circ$ of detected \emph{r-bends} and clips the cup to \texttt{eroded\_od}.
-    \item \textbf{Parameterization (\texttt{assess\_glaucoma}):} Computes \texttt{vertical\_cdr}, \texttt{area\_cdr}, and a binary flag $\text{vCDR} \ge 0.55$, optionally plotting green (OD) and cyan (OC) overlays.
+    \item \textbf{Optic Disk Localization and Region Cropping:} Masks the circular retinal field of view (FOV) from black background borders, erodes it inward by 15\% of FOV diameter to discard bright peripheral camera glare, and combines a vessel-closed Red brightness map with a Green Black-Hat vascular convergence density map ($\text{score} = \text{bright} \times (0.35 + 0.65\,\text{density})$). A square region of interest (ROI) of half-width $0.16$ times the FOV diameter around the peak is resized to $400\times 400$ pixels.
+    \item \textbf{Multidimensional Disk Feature Construction:} Generates a $400\times 400\times 3$ normalized feature tensor comprising: (i) $(25\times 25)$ elliptical morphological closing followed by Gaussian smoothing on the Red channel; (ii) the maximum absolute response of a 6-orientation Gabor filter bank ($\theta \in \{0^\circ,30^\circ,\dots,150^\circ\}$); and (iii) $(15\times 15)$ local intensity standard deviation.
+    \item \textbf{Optic Disk Contour Evolution:} Downsamples the three feature channels to $200\times 200$, initializes the level-set $\phi$ via central Otsu thresholding and a signed distance transform, and evolves the localized vector-valued Chan--Vese model ($49\times 49$ local box window, channel weights $(1.0, 0.35, 0.35)$, 120 iterations with periodic re-initialization). The primary central component is selected, converted to its convex hull, and smoothed by ellipse fitting.
+    \item \textbf{Optic Cup Delineation via Pallor and Vessel Bends:} Extracts vessels inside the OD via multi-scale Green Black-Hat filtering ($11\times 11$ and $21\times 21$, 80th percentile). Simultaneously extracts pallor in CIE $L^*a^*b^*$ using vessel-closed $0.45\,L^*_{\text{norm}} + 0.55\,(255-a^*)_{\text{norm}}$, thresholded at $\mu + 0.68\sigma$ inside an eroded inner rim margin. When nasal vessels shift the pallor hull horizontally beyond $11\%$ of the disk width, bilateral vertical symmetry is applied. Vessel skeletons split via Rutovitz $CN \le 2$ are scanned with a fixed 6-pixel support arm for bend minima ($\theta \in [65^\circ,152^\circ]$, prominence $\ge 10^\circ$) within $0.28\text{--}0.84\,R_{\text{OD}}$ near the pallor hull. A closed periodic cubic spline replaces pallor anchors within $\pm 22^\circ$ of detected \emph{r-bends} and clips the cup to the inner rim margin.
+    \item \textbf{Cup-to-Disk Ratio Estimation:} Computes the vertical and area cup-to-disk ratios ($\text{vCDR}$ and $\text{aCDR}$) directly from the segmented disk and cup masks, along with a baseline screening flag ($\text{vCDR} \ge 0.55$).
 \end{enumerate}
 
 \subsection{Comparison with Joshi et al. (2011)}
 
-Table~\ref{tab:adaptations} explicitly tracks the engineering adaptations introduced in Version~1 relative to the reference paper, establishing clear hypotheses for Phase~3 ablation studies.
+Table~\ref{tab:adaptations} summarizes the engineering adaptations in our segmentation pipeline relative to the reference paper.
 
 \begin{table}[H]
 \centering
-\caption{Summary of Implementation v1 adaptations relative to Joshi et al.~\cite{joshi2011}.}
+\caption{Summary of pipeline adaptations relative to Joshi et al.~\cite{joshi2011}.}
 \label{tab:adaptations}
 \small
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{5.1cm}>{\raggedright\arraybackslash}p{5.8cm}@{}}
 \toprule
-\textbf{Pipeline Stage} & \textbf{Joshi et al. (2011)} & \textbf{Group 2 Implementation (v1)} \\
+\textbf{Pipeline Stage} & \textbf{Joshi et al. (2011)} & \textbf{Our Implementation} \\
 \midrule
 OD Localization &
 8-dir linear closing on Red + Canny edges + Circular Hough Transform &
@@ -148,150 +167,188 @@ Vessel-closed Red + 6-orientation Gabor max response + $15\times 15$ local std \
 \addlinespace
 OD Post-processing &
 Unconstrained level-set boundary (captures irregular OD shapes) &
-Convex hull + \texttt{cv.fitEllipse} smoothing on Chan--Vese mask \\
+Convex hull + ellipse fitting on Chan--Vese mask \\
 \addlinespace
 Vessel \& Bend Detection &
 Surface trench curvature $\Upsilon$ + dynamic curvature-minima ROS + sector orientation filter &
-Multi-scale Black-Hat + skeletonization + Rutovitz $CN \le 2$ + fixed \texttt{ros\_len} $= 6$ \\
+Multi-scale Black-Hat + skeletonization + Rutovitz $CN \le 2$ + fixed 6-px support arm \\
 \addlinespace
 Cup Boundary &
 Local cubic cardinal spline with sector-dependent tension $t$ &
-CIE $L^*a^*b^*$ pallor (with symmetry) + periodic \texttt{CubicSpline} clipped to \texttt{eroded\_od} \\
+CIE $L^*a^*b^*$ pallor (with symmetry) + periodic cubic spline clipped to inner rim margin \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\section{Preliminary Experimentation}
+\subsection{Evaluation Design and Intermediate Stage Inspection}
 
-\subsection{Full-Dataset Screening Check at Fixed Cutoff (\texorpdfstring{$\text{vCDR}\ge 0.55$}{vCDR >= 0.55})}
+To make sure the evaluation reflects our exact segmentation code without modifying or rewriting any step, the evaluation runs the segmentation pipeline directly as a single entry point and records intermediate outputs during execution. Predicted $400\times 400$ ROI masks are mapped back to their original bounding box on the full-resolution retinal scan before comparing them against the specialist SoftMap masks. At the same time, intermediate feature maps, $L^*a^*b^*$ pallor regions, thinned vessel skeletons, candidate versus accepted bends, and spline control knots are captured so each processing stage can be inspected visually alongside the ground truth (Figure~\ref{fig:debug_steps}).
 
-In Phase 2, Paula executed the complete pipeline across all 101 images in DRISHTI-GS (51 \texttt{Test}, 50 \texttt{Training}) using a fixed screening threshold of $\text{vCDR} \ge 0.55$ against folder class labels. The resulting classification breakdown is summarized in Table~\ref{tab:screening_v1}.
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/debug_steps_glaucoma_good_drishtiGS_001.png}
+\vspace{0.2cm}
+\includegraphics[width=\textwidth]{figures/debug_steps_glaucoma_missed_lobe_drishtiGS_006.png}
+\caption{Eight-stage intermediate pipeline inspection capturing internal states during execution. \textbf{Top (\texttt{drishtiGS\_001}):} accepted \emph{r-bends} ($\star$) cleanly anchor the cup spline. \textbf{Bottom (\texttt{drishtiGS\_006}):} missing the upper pallor lobe causes superior vessel bends ($\times$) to be rejected.}
+\label{fig:debug_steps}
+\end{figure}
+
+\section{Full-Dataset Experimental Evaluation}
+
+\subsection{Baseline Fixed-Cutoff Motivation (\texorpdfstring{$\text{vCDR}\ge 0.55$}{vCDR >= 0.55})}
+
+Running the pipeline across all 101 images at a fixed cutoff of $\text{vCDR}\ge 0.55$ against clinical diagnosis labels yields Table~\ref{tab:screening_v1}. While sensitivity on Glaucoma reaches $81.4\%$, Normal specificity is $48.4\%$. Fixed-threshold classification suffers from two blind spots: (1) healthy physiological macrodiscs in DRISHTI-GS routinely have specialist ground-truth vCDRs between $0.56$ and $0.75$, and (2) scalar height ratios allow equal over- or under-estimations of disk and cup to cancel out. Full mask-level evaluation resolves both blind spots.
 
 \begin{table}[H]
 \centering
-\caption{Version 1 binary screening accuracy on DRISHTI-GS at fixed $\text{vCDR} \ge 0.55$.}
+\caption{Baseline binary screening accuracy across all 101 DRISHTI-GS images at fixed $\text{vCDR} \ge 0.55$.}
 \label{tab:screening_v1}
-\begin{tabular}{@{}llcc@{}}
+\small
+\begin{tabular}{@{}lcc@{}}
 \toprule
-\textbf{Split} & \textbf{Class} & \textbf{Correct / Total} & \textbf{Accuracy (\%)} \\
+\textbf{Class ($n$)} & \textbf{Correct / Total} & \textbf{Accuracy (\%)} \\
 \midrule
-Test (51)     & Glaucoma & 31 / 38 & 81.6\% \\
-Test (51)     & Normal   &  6 / 13 & 46.2\% \\
-Training (50) & Glaucoma & 26 / 32 & 81.2\% \\
-Training (50) & Normal   &  9 / 18 & 50.0\% \\
+Glaucoma (70) & 57 / 70  & 81.4\% \\
+Normal (31)   & 15 / 31  & 48.4\% \\
+\midrule
+\textbf{All Eyes (101)} & \textbf{72 / 101} & \textbf{71.3\%} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Diagnostic Ground-Truth Analysis on Visualized Test Cases}
+\subsection{Step 0: ROI Localization Check}
 
-Evaluating solely against binary folder labels at $\text{vCDR} \ge 0.55$ conflates \emph{segmentation error} with the \emph{clinical ambiguity of vCDR}. To diagnose the true behavior of Version~1, we compared the predicted vCDRs on the 12 visualized \texttt{Test} cases directly against the four clinical ground-truth values stored in \texttt{Test\_GT/\allowbreak */\allowbreak cdrValues.txt} (Table~\ref{tab:gt_diag} and Figure~\ref{fig:v1_examples}).
+Before evaluating contours, we verified ROI localization across all 101 full-resolution scans ($\approx 2000$\,px wide). The predicted crop center landed strictly inside the $\ge 3/4$ specialist OD mask on \textbf{101 out of 101 eyes (100.0\%)}, with a mean center offset of \textbf{$9.12 \pm 9.69$\,px} ($9.19 \pm 9.86$\,px on Glaucoma; $8.96 \pm 9.29$\,px on Normal) and \textbf{$99.96\%$} of ground-truth OD area captured inside the crop window ($99.95\%$ Glaucoma, $100.00\%$ Normal). Downstream discrepancies therefore stem purely from contour segmentation, not localization failures.
+
+\subsection{Optic Disk (OD) Segmentation Accuracy}
+
+Table~\ref{tab:od_eval} and Figure~\ref{fig:od_panel} report full-resolution OD accuracy against the $\ge 3/4$ specialist consensus. Across all 101 eyes, OD segmentation reaches \textbf{$0.954 \pm 0.034$ Dice} ($0.914 \pm 0.059$ IoU), balanced Precision ($0.971$) and Recall ($0.941$), a mean radial gap $D$ of $8.65$\,px ($4.59\%\,R_{\text{OD}}$), and $\text{HD}_{95} = 20.88 \pm 19.37$\,px. Comparing the doctors' own $\ge 1/4$ union mask against their $\ge 3/4$ consensus gives $0.955$ Dice, showing that our OD contour matches specialist agreement, with \textbf{$57.2\%$} of residual error pixels lying inside the inter-expert gray zone.
 
 \begin{table}[H]
 \centering
-\caption{Diagnostic comparison between Version 1 predicted vCDR and 4-expert DRISHTI-GS ground truth across 12 visualized \texttt{Test} images.}
-\label{tab:gt_diag}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}llccccc@{}}
+\caption{Optic Disk (OD) segmentation accuracy across all 101 DRISHTI-GS images (vs.\ $\ge 3/4$ consensus; inter-expert $\ge 1/4$ union reference Dice $= 0.955$).}
+\label{tab:od_eval}
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccccc@{}}
 \toprule
-\textbf{Image ID} & \textbf{Class} & \textbf{Pred} & \textbf{Exp.\ Mean} & \textbf{Exp.\ Range} & \textbf{$|\text{Err}|$} & \textbf{0.55 Cutoff Note} \\
+\textbf{Group ($n$)} & \textbf{Dice ($F_1$)} & \textbf{IoU} & \textbf{Prec} & \textbf{Rec} & \textbf{Gap $D$ (px)} & \textbf{$\text{HD}_{95}$ (px)} & \textbf{Soft Dice} & \textbf{Gray Zone} \\
 \midrule
-\texttt{drishtiGS\_001} & Glaucoma & 0.710 & 0.823 & 0.80--0.85 & 0.113 & TP (under-est.) \\
-\texttt{drishtiGS\_003} & Glaucoma & 0.609 & 0.783 & 0.72--0.83 & 0.174 & TP (under-est.) \\
-\texttt{drishtiGS\_005} & Glaucoma & 0.720 & 0.835 & 0.80--0.87 & 0.115 & TP (under-est.) \\
-\texttt{drishtiGS\_006} & Glaucoma & 0.470 & 0.648 & 0.53--0.77 & 0.178 & FN (upper cup missed) \\
-\texttt{drishtiGS\_011} & Glaucoma & 0.754 & 0.805 & 0.77--0.83 & 0.051 & TP (accurate) \\
-\texttt{drishtiGS\_014} & Glaucoma & 0.614 & 0.848 & 0.82--0.87 & 0.234 & TP (under-est.) \\
+Glaucoma (70)         & $0.954 \pm 0.031$ & $0.913 \pm 0.054$ & $0.977$ & $0.935$ & $8.88 \pm 6.76$ & $21.58 \pm 19.81$ & $0.945$ & $53.0\%$ \\
+Normal (31)           & $0.955 \pm 0.041$ & $0.916 \pm 0.069$ & $0.958$ & $0.956$ & $8.13 \pm 6.96$ & $19.29 \pm 18.23$ & $0.948$ & $66.7\%$ \\
 \midrule
-\texttt{drishtiGS\_007} & Normal   & 0.582 & 0.753 & 0.62--0.86 & 0.171 & FP (GT 0.753) \\
-\texttt{drishtiGS\_009} & Normal   & 0.493 & 0.505 & 0.39--0.56 & 0.012 & TN (accurate) \\
-\texttt{drishtiGS\_013} & Normal   & 0.689 & 0.683 & 0.62--0.80 & 0.006 & FP (GT 0.683) \\
-\texttt{drishtiGS\_072} & Normal   & 0.434 & 0.563 & 0.48--0.61 & 0.129 & TN (under-est.) \\
-\texttt{drishtiGS\_078} & Normal   & 0.629 & 0.625 & 0.57--0.68 & 0.004 & FP (GT 0.625) \\
-\texttt{drishtiGS\_085} & Normal   & 0.598 & 0.753 & 0.65--0.85 & 0.155 & FP (GT 0.753) \\
-\midrule
-\multicolumn{7}{@{}c@{}}{\textbf{MAE:} Glaucoma ($n=6$): \textbf{0.144} \;|\; Normal ($n=6$): \textbf{0.079} \;|\; Overall ($n=12$): \textbf{0.112}} \\
+\textbf{All Eyes (101)} & $\mathbf{0.954 \pm 0.034}$ & $\mathbf{0.914 \pm 0.059}$ & $\mathbf{0.971}$ & $\mathbf{0.941}$ & $\mathbf{8.65 \pm 6.83}$ & $\mathbf{20.88 \pm 19.37}$ & $\mathbf{0.946}$ & $\mathbf{57.2\%}$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \begin{figure}[H]
 \centering
-\begin{minipage}[b]{0.39\textwidth}
-    \centering
-    \includegraphics[width=\textwidth]{figures/fig_glaucoma_001.png}
-    \small (a) \texttt{drishtiGS\_001} (Glaucoma) --- Exp.\ mean $0.823$
-\end{minipage}
-\hspace{0.5cm}
-\begin{minipage}[b]{0.39\textwidth}
-    \centering
-    \includegraphics[width=\textwidth]{figures/fig_glaucoma_006.png}
-    \small (b) \texttt{drishtiGS\_006} (Glaucoma) --- Exp.\ mean $0.648$
-\end{minipage}
-
-\vspace{0.25cm}
-
-\begin{minipage}[b]{0.39\textwidth}
-    \centering
-    \includegraphics[width=\textwidth]{figures/fig_normal_009.png}
-    \small (c) \texttt{drishtiGS\_009} (Normal) --- Exp.\ mean $0.505$
-\end{minipage}
-\hspace{0.5cm}
-\begin{minipage}[b]{0.39\textwidth}
-    \centering
-    \includegraphics[width=\textwidth]{figures/fig_normal_013.png}
-    \small (d) \texttt{drishtiGS\_013} (Normal) --- Exp.\ mean $0.683$
-\end{minipage}
-\caption{Qualitative segmentation examples extracted from Version~1 (\texttt{PID\_\allowbreak ODandCup\allowbreak Segmentation.ipynb}). Green contour: predicted Optic Disk; cyan contour: predicted Optic Cup. Notice in (b) how missing the upper pallor lobe underestimates the cup, whereas in (d) the cup contour accurately tracks the large physiological cup ($\widehat{\text{vCDR}} = 0.689$ vs.\ expert mean $0.683$).}
-\label{fig:v1_examples}
+\includegraphics[width=\textwidth]{figures/eval_part1_optic_disk.png}
+\caption{Optic Disk evaluation summary: overlap metric distributions (left), 360$^\circ$ polar radial bias around Nasal/Superior/Temporal/Inferior edges (center), and error share inside the 4-doctor gray zone (right).}
+\label{fig:od_panel}
 \end{figure}
 
-Three concrete conclusions emerge from Table~\ref{tab:gt_diag} and Figure~\ref{fig:v1_examples}:
-\begin{enumerate}
-    \item \textbf{Apparent ``Normal'' Errors Reflect Ground-Truth Physiology, Not Segmentation Failure:} Five of the six Normal test examples in Table~\ref{tab:gt_diag} have 4-expert ground-truth vCDRs strictly above $0.55$ ($0.563$--$0.753$). On \texttt{drishtiGS\_013} and \texttt{drishtiGS\_078}, Version~1 matches the clinical expert mean to within $0.006$ and $0.004$, respectively. This confirms Joshi et al.~\cite{joshi2011} (Sec.~I \& Table~IV): single-threshold vCDR screening produces false positives on healthy macrodiscs even under near-perfect segmentation.
-    \item \textbf{Systematic Cup Underestimation in Advanced Glaucoma:} Across the six Glaucoma examples, Version~1 underestimates expert vCDR by $0.051\text{--}0.234$ (MAE $0.144$). Two structural constraints in the prototype explain this bias: clipping the cup to \texttt{eroded\_od} (removing at least $14$ px of rim on a $400\times 400$ crop) and restricting \emph{r-bends} to $r \le 0.84\,R_{\text{OD}}$, whereas severe glaucomatous cups often reach $85\text{--}90\%$ of the disk diameter. Additionally, in \texttt{drishtiGS\_006} (Figure~\ref{fig:v1_examples}b), only the lower pallor lobe was retained, truncating the superior cup boundary.
-    \item \textbf{Phase 3 Experimental Roadmap:} Next steps will (a) evaluate OD and OC pixel-wise $F_1$-score, Precision, Recall, and radial boundary distance $D$ against all 101 \texttt{SoftMap} consensus masks; (b) generate didactic visualizations of intermediate feature maps, vessel skeletons, and \emph{r-bends}; and (c) ablate OD ellipse fitting, filter banks, and the $0.84\,R_{\text{OD}}$ / \texttt{eroded\_od} constraints.
-\end{enumerate}
+\subsection{Optic Cup (OC) Segmentation Accuracy \& Diagnostic Strips}
 
-\section{User Guide (Version 1)}
+Table~\ref{tab:oc_eval} and Figure~\ref{fig:oc_panel} show an overall OC Dice of \textbf{$0.757 \pm 0.123$} ($\text{HD}_{95} = 61.35 \pm 24.41$\,px), compared with an inter-expert $\ge 1/4$ union reference of $0.836$ Dice. Splitting Precision from Recall reveals two opposite tendencies on the two groups.
 
-To reproduce the Version~1 results locally:
-\begin{enumerate}
+On Glaucoma eyes, Precision is high ($0.955$), meaning very few background pixels are mislabeled as cup, while Recall drops ($0.683$) with inward Superior/Inferior biases ($-17.4\% / -15.9\%$). Clipping to the eroded inner rim margin and capping \emph{r-bends} at $0.84\,R_{\text{OD}}$ keeps large glaucomatous cups from reaching the outer rim.
+
+On Normal eyes, Recall is higher ($0.819$) and Precision drops ($0.665$), meaning pallor thresholding ($\mu + 0.68\sigma$) and bilateral mirroring tend to widen small, low-contrast cups. Across all 101 eyes, \textbf{$42.2\%$} of mismatched cup pixels sit inside the doctors' $1\text{--}3$ vote gray zone.
+
+\begin{table}[H]
+\centering
+\caption{Optic Cup (OC) segmentation accuracy across all 101 DRISHTI-GS images (vs.\ $\ge 3/4$ consensus; inter-expert $\ge 1/4$ union reference Dice $= 0.836$).}
+\label{tab:oc_eval}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{Group ($n$)} & \textbf{Dice ($F_1$)} & \textbf{IoU} & \textbf{Prec} & \textbf{Rec} & \textbf{Gap $D$ (px)} & \textbf{Sup/Inf Bias} & \textbf{$\text{HD}_{95}$ (px)} & \textbf{Gray Zone} \\
+\midrule
+Glaucoma (70)         & $0.786 \pm 0.088$ & $0.656 \pm 0.113$ & $0.955$ & $0.683$ & $29.31 \pm 12.28$ & $-17.4\% / -15.9\%$ & $59.79 \pm 21.77$ & $40.5\%$ \\
+Normal (31)           & $0.691 \pm 0.159$ & $0.547 \pm 0.165$ & $0.665$ & $0.819$ & $32.38 \pm 14.78$ & $+0.6\% / -2.7\%$   & $64.87 \pm 29.20$ & $46.2\%$ \\
+\midrule
+\textbf{All Eyes (101)} & $\mathbf{0.757 \pm 0.123}$ & $\mathbf{0.622 \pm 0.140}$ & $\mathbf{0.866}$ & $\mathbf{0.724}$ & $\mathbf{30.25 \pm 13.17}$ & $\mathbf{-11.9\% / -11.8\%}$ & $\mathbf{61.35 \pm 24.41}$ & $\mathbf{42.2\%}$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/eval_part2_optic_cup.png}
+\caption{Optic Cup evaluation summary: overlap metrics (left), polar radial bias highlighting Superior/Inferior underestimation on Glaucoma (center), and gray-zone error share (right).}
+\label{fig:oc_panel}
+\end{figure}
+
+Figure~\ref{fig:diag_strips} shows 4-panel per-image diagnostic strips comparing predicted contours and pixel difference maps ($\text{TP}/\text{FP}/\text{FN}$) against the 4-expert spread for the strongest cup match (\texttt{drishtiGS\_043}) and a healthy macrodisc (\texttt{drishtiGS\_013}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/eval_strip_best_cup_drishtiGS_043.png}
+\vspace{0.2cm}
+\includegraphics[width=\textwidth]{figures/eval_strip_macrodisc_normal_drishtiGS_013.png}
+\caption{Per-image 4-panel diagnostic strips: clinical contours with cup uncertainty halo, OD pixel difference map, OC pixel difference map with $1/4$ and $4/4$ bounds, and unwrapped 360$^\circ$ radial profile. \textbf{Top:} strongest Glaucoma cup match (\texttt{drishtiGS\_043}). \textbf{Bottom:} healthy macrodisc (\texttt{drishtiGS\_013}) where automated $\text{vCDR}=0.689$ closely tracks the expert mean ($0.683$).}
+\label{fig:diag_strips}
+\end{figure}
+
+\subsection{Combined \texttt{vCDR} Agreement and ROC-AUC}
+
+Because the Optic Disk matches specialist contours closely, error in $\text{vCDR}$ follows the Optic Cup behavior (Figure~\ref{fig:cdr_roc}). Across all 101 eyes, overall $\text{vCDR}$ MAE is \textbf{$0.130 \pm 0.077$} ($\text{RMSE}=0.151$, Pearson $r=0.603$, Neuroretinal Rim Dice $= 0.724$), compared against an inherent 4-doctor average spread of $0.143$ (mean SD $0.055$). On Normal eyes, signed bias is small ($-0.021$, MAE $0.106 \pm 0.085$) and \textbf{$51.6\%$} of automated predictions fall inside the four doctors' own $[\min, \max]$ range. On Glaucoma eyes, inward clipping at the vertical poles produces a $-0.140$ signed bias (MAE $0.141 \pm 0.071$). Testing all possible cutoffs via ROC curves yields \textbf{ROC-AUC $= 0.775$} for automated $\text{vCDR}$ ($0.546$ for $\text{aCDR}$), compared to \textbf{$0.924$} using the doctors' ground-truth $\text{vCDR}$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/eval_part3_cdr_and_roc.png}
+\caption{\textbf{Left:} Automated $\text{vCDR}$ vs.\ 4-doctor mean and $[\min,\max]$ range, showing healthy macrodiscs above $0.55$ and inward bias on large glaucoma cups. \textbf{Right:} Threshold-free ROC curves comparing automated $\text{vCDR}$ (AUC $= 0.775$) and $\text{aCDR}$ (AUC $= 0.546$) against the clinical $\text{vCDR}$ ceiling (AUC $= 0.924$).}
+\label{fig:cdr_roc}
+\end{figure}
+
+\section{User Guide}
+
+To reproduce the segmentation pipeline and full 101-image evaluation locally:
+\begin{enumerate}\sloppy
     \item Create a Python environment and install dependencies from \texttt{requirements.txt} (\texttt{numpy}, \texttt{scipy}, \texttt{opencv-python}, \texttt{scikit-image}, \texttt{matplotlib}, \texttt{jupyter}).
-    \item Ensure the DRISHTI-GS dataset resides under \texttt{data/\allowbreak DRISHTI-GS/\allowbreak Training} and \texttt{data/\allowbreak DRISHTI-GS/\allowbreak Test}. \emph{Note:} In Version~1, Cell~2 of \texttt{notebooks/\allowbreak PID\_\allowbreak ODandCup\allowbreak Segmentation.ipynb} points to \texttt{../data/\allowbreak Training/...}; updating those four paths to \texttt{../data/\allowbreak DRISHTI-GS/...} aligns the notebook with the repository layout.
-    \item Open \texttt{notebooks/\allowbreak PID\_\allowbreak ODandCupSegmentation.ipynb} in Jupyter and run all cells sequentially, or invoke \texttt{assess\_glaucoma(\allowbreak image\_path,\allowbreak visualize=True)} on any fundus PNG.
+    \item Ensure the DRISHTI-GS dataset resides under \texttt{data/\allowbreak DRISHTI-GS/\allowbreak Training} and \texttt{data/\allowbreak DRISHTI-GS/\allowbreak Test}. Both notebooks automatically resolve \texttt{\_data\_root} relative to the repository root.
+    \item Run \texttt{notebooks/\allowbreak PID\_\allowbreak ODandCupSegmentation.ipynb} to execute the segmentation pipeline and \texttt{assess\_glaucoma(\allowbreak image\_path,\allowbreak visualize=True)} on individual fundus PNGs.
+    \item Run \texttt{notebooks/\allowbreak PID\_\allowbreak MaskAccuracyEvaluation.ipynb} (powered by \texttt{src/\allowbreak mask\_\allowbreak evaluation.py}) to reproduce all 101-image OD, OC, and $\text{vCDR}$ tables, export \texttt{results/\allowbreak mask\_\allowbreak evaluation\_\allowbreak per\_\allowbreak image.csv}, and render the diagnostic strips and 8-stage \emph{r-bend} visual debugger plots under \texttt{results/\allowbreak figures/}.
 \end{enumerate}
 
-\section{Use of AI in This Work (Draft v1)}
+\section{Use of AI in This Work}
 
-In accordance with course guidelines, all use of Artificial Intelligence tools during Phases~1 and~2 is declared below and remains under continuous verification by the group members:
+In accordance with course guidelines, all use of Artificial Intelligence tools across Phases~1--3 is declared below and remains under continuous verification by the group members:
 
-\begin{itemize}
-    \item \textbf{Tools Used:} Large Language Model / agentic coding assistants (Antigravity / LLM assistant via personal user account) used for conceptual tutoring, repository troubleshooting, and LaTeX drafting support.
-    \item \textbf{Objective:} Clarifying mathematical formulations in Joshi et al.~\cite{joshi2011} (localized Chan--Vese gradient flow, Rutovitz Crossing Number, and CIE $L^*a^*b^*$ pallor extraction), resolving an unrelated-histories Git tracking issue in \texttt{pid-group-2}, inspecting DRISHTI-GS annotation formats, and structuring Documentation v1 (\texttt{docs/\allowbreak main.tex}) from the course LaTeX template.
-    \item \textbf{Verification of Responses:} Every theoretical claim and metric was cross-checked directly against the IEEE TMI PDF~\cite{joshi2011}, the Python implementation in \texttt{notebooks/\allowbreak PID\_\allowbreak ODandCupSegmentation.ipynb}, and raw \texttt{Test\_GT/\allowbreak */\allowbreak cdrValues.txt} files on disk. Several critical discrepancies were identified and corrected manually: (i) docstring section citations in the notebook that differed from the original paper's section numbering, (ii) non-verbatim adaptations (Gabor/std features, OD ellipse fitting, fixed ROS length) documented explicitly in Table~\ref{tab:adaptations}, and (iii) recognizing that low ``Normal'' accuracy at $\text{vCDR}\ge 0.55$ resulted from physiological vCDRs $>0.55$ in expert ground truth rather than purely from segmentation failure.
-    \item \textbf{Data and Permissions:} Only publicly available academic materials were referenced: the DRISHTI-GS dataset~\cite{sivaswamy2014}, the IEEE reference paper~\cite{joshi2011}, and the group's own repository files. No private personal data was shared; all figures in Section~4 were extracted directly from the group's executed notebook outputs without synthetic modification.
+\begin{itemize}\sloppy
+    \item \textbf{Tools Used:} Large Language Model / agentic coding assistants (Antigravity / LLM assistant via personal user account) used for conceptual tutoring, repository troubleshooting, evaluation engineering, and LaTeX drafting support.
+    \item \textbf{Objective:} Clarifying mathematical formulations in Joshi et al.~\cite{joshi2011} (localized Chan--Vese gradient flow, Rutovitz Crossing Number, CIE $L^*a^*b^*$ pallor extraction); resolving initial Git tracking issues; scaffolding the full-resolution evaluation suite and 8-stage visual debugger (\texttt{src/\allowbreak mask\_evaluation.py}, \texttt{PID\_\allowbreak MaskAccuracyEvaluation.ipynb}); refactoring evaluation hooks via \texttt{sys.setprofile} so zero original notebook functions are reimplemented or altered; explaining overlap/boundary metrics (Precision, Recall, Dice, $\text{HD}_{95}$, SoftMap contour extraction); and drafting Documentation v1/v2.\\
+    \item \textbf{Verification of Responses:} Every theoretical claim, code hook, and metric was cross-checked directly against the IEEE TMI PDF~\cite{joshi2011}, \texttt{notebooks/\allowbreak PID\_\allowbreak ODandCupSegmentation.ipynb}, raw \texttt{SoftMap} / \texttt{cdrValues.txt} ground-truth files, and \texttt{results/\allowbreak mask\_evaluation\_per\_image.csv}. After refactoring \texttt{mask\_evaluation.py}, all 86 script comments/docstrings were extracted and manually audited, and the profiler hooks were unit-tested to ensure the original notebook remained untouched.
+    \item \textbf{Data and Permissions:} Only publicly available academic materials were referenced: the DRISHTI-GS dataset~\cite{sivaswamy2014}, the IEEE reference paper~\cite{joshi2011}, and the group's own repository files. All reported tables and figures come directly from executed notebook outputs without synthetic modification.
     \item \textbf{Traceability (Representative Prompts):}
     \begin{enumerate}
         \item \emph{Repository sync diagnosis:} Requested repair of missing upstream branch tracking and unrelated commit histories in \texttt{pid-group-2}; verified via commit-object SHA-1 inspection before running \texttt{git pull}.
-        \item \emph{Algorithmic and clinical Q\&A:} Requested step-by-step DIP explanations of vessel convergence density, localized vector-valued Chan--Vese, CIE $L^*a^*b^*$ pallor, Rutovitz Crossing Number, and why expert DRISHTI-GS vCDRs exceed $0.55$ in healthy eyes; verified directly against equations in~\cite{joshi2011} and raw ground-truth text files.
-        \item \emph{Documentation v1 structuring:} Requested drafting of \texttt{docs/\allowbreak main.tex} integrating the team's code analysis, real ground-truth vCDR comparisons, and extracted notebook figures; all reported tables and errors were programmatically checked against the dataset.
+        \item \emph{Algorithmic and clinical Q\&A:} Requested step-by-step DIP explanations of vessel convergence density, localized vector-valued Chan--Vese, CIE $L^*a^*b^*$ pallor, Rutovitz Crossing Number, Precision/Recall/Dice/$\text{HD}_{95}$, and SoftMap contour extraction.
+        \item \emph{Zero-reimplementation refactoring \& comment audit:} Requested auditing \texttt{src/\allowbreak mask\_evaluation.py} against \texttt{PID\_\allowbreak ODandCupSegmentation.ipynb}, replacing duplicated localization/CDR logic with \texttt{sys.setprofile} hooks on \texttt{assess\_glaucoma}, and extracting all 86 comments/docstrings for manual verification.
+        \item \emph{Documentation v1/v2:} Requested authoring \texttt{docs/\allowbreak main.tex} (v1 and v2) integrating verified 101-image metrics, figures, and time logs.
     \end{enumerate}
 \end{itemize}
 
 \section{Conclusions}
 
+Testing our classical Joshi et al.~\cite{joshi2011} pipeline across all 101 DRISHTI-GS images at full resolution separates localization, disk segmentation, and cup segmentation performance clearly. Unsupervised ROI localization hits the true optic disk on every image ($100\%$, $9.12$\,px average center error), and the localized Chan--Vese disk contour reaches $0.954$ Dice, matching the $0.955$ inter-specialist reference. Red-channel vessel closing, Gabor and local-variance features, and ellipse fitting track the outer disk boundary reliably without any learned weights.
+
+For the inner optic cup ($0.757$ Dice), Precision, Recall, radial profiles, and $\text{HD}_{95}$ show why errors happen in each class. On glaucomatous eyes, Precision is high ($0.955$) while the inner rim margin and $0.84\,R_{\text{OD}}$ bound clip large cups inward by $-17.4\%$ and $-15.9\%$ at the poles. On healthy eyes, faint cup contrast causes pallor thresholding and mirroring to spread wider ($0.665$ Precision). Comparing $\text{vCDR}$ against 4-doctor ranges and ROC curves ($0.775$ automated vs.\ $0.924$ doctor ceiling) also explains why a fixed $0.55$ cutoff mislabels healthy eyes that naturally have large cups.
 
 \section{Self-Evaluation}
 
+Across the project, we kept a clean split between the classical segmentation pipeline (led by Paula in \texttt{PID\_\allowbreak ODandCupSegmentation.ipynb}) and the full-resolution evaluation and documentation suite (led by Kostas in \texttt{src/\allowbreak mask\_evaluation.py}, \texttt{PID\_\allowbreak MaskAccuracyEvaluation.ipynb}, and \texttt{docs/}). Running the original segmentation functions directly without duplicating or editing them kept every metric faithful to the actual code, and checking pixel-level agreement against all four specialists gave a clearer view of both strengths and limitations than binary folder accuracy alone.
 
 \section{Time Log}
 
-
 \begin{table}[H]
 \centering
-\caption{Individual time log through Seguimiento 2 (target: 50 hours per member).}
+\caption{Individual time log through Seguimiento 3 (target: 50 hours per member).}
 \label{tab:timelog}
 \small
 \begin{tabular}{@{}lcl>{\raggedright\arraybackslash}p{8.2cm}@{}}
@@ -304,10 +361,11 @@ In accordance with course guidelines, all use of Artificial Intelligence tools d
 2026-11-18 & 1.0 & Kostas & Mathematical review of Joshi et al.~\cite{joshi2011} (localized vector-valued Chan--Vese energy, \emph{r-bends}, evaluation measures) and inspection of DRISHTI-GS \texttt{SoftMap} and \texttt{cdrValues.txt} schemas. \\
 2026-11-19 & 1.0 & Kostas & Technical code review of \texttt{PID\_\allowbreak ODandCupSegmentation.ipynb} against Joshi et al.~\cite{joshi2011} and diagnostic vCDR verification against 4-expert \texttt{Test\_GT} ground truth. \\
 2026-11-19 & 2.5 & Kostas & Authored Documentation v1 in LaTeX (\texttt{docs/\allowbreak main.tex} Sections~1--6, Table~\ref{tab:adaptations}, preliminary ground-truth analysis, extracted figures, references) and Seguimiento~2 objectives revision. \\
+2026-11-26 & 3.5 & Kostas & Implemented full-resolution 101-image SoftMap mask evaluation suite (\texttt{src/\allowbreak mask\_evaluation.py}), evaluation notebook (\texttt{PID\_\allowbreak MaskAccuracyEvaluation.ipynb}), 360$^\circ$ radial/$\text{HD}_{95}$/ROC analysis, 8-stage \emph{r-bend} debugger, and portable dataset path discovery. \\
+2026-11-29 & 5.0 & Kostas & Refactored \texttt{src/\allowbreak mask\_evaluation.py} via \texttt{sys.setprofile} to ensure zero reimplemented notebook code, audited all 86 comments/docstrings, refined and compiled Documentation (\texttt{docs/\allowbreak main.tex}, \texttt{README.md}), and prepared the individual Seguimiento~3 report. \\
 \addlinespace
-
 \midrule
-\multicolumn{2}{@{}l}{\textbf{Subtotal to Date}} & \multicolumn{2}{l}{Kostas: \textbf{8.5 h} \;|\; Paula: \textbf{3.0 h}} \\
+\multicolumn{2}{@{}l}{\textbf{Subtotal to Date}} & \multicolumn{2}{l}{Kostas: \textbf{17.0 h} \;|\; Paula: \textbf{3.0 h} (+ Phase 2 implementation)} \\
 \bottomrule
 \end{tabular}
 \end{table}

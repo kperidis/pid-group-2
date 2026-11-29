@@ -40,7 +40,7 @@ def find_project_root(start: Path | None = None) -> Path:
     )
 
 
-def load_teammate_pipeline(notebook_path: Path) -> dict[str, Any]:
+def load_main_notebook_pipeline(notebook_path: Path) -> dict[str, Any]:
     """
     Dynamically loads imports and function definitions (`def ...`) from
     `PID_ODandCupSegmentation.ipynb` into an isolated dictionary namespace,
@@ -69,8 +69,13 @@ def load_teammate_pipeline(notebook_path: Path) -> dict[str, Any]:
 
     required = [
         "localize_and_crop_od_roi",
+        "build_od_multidimensional_features",
         "segment_optic_disk_joshi",
+        "_compute_crossing_number",
+        "detect_rbends_joshi",
+        "fit_cup_spline_through_rbends",
         "segment_optic_cup_joshi",
+        "assess_glaucoma",
     ]
     missing = [fn for fn in required if fn not in ns]
     if missing:
@@ -84,87 +89,35 @@ def localize_with_crop_coords(
     target_size: int = 400,
 ) -> tuple[np.ndarray, tuple[int, int, int, int]]:
     """
-    Computes the exact `(x1, y1, x2, y2)` crop coordinates in native full-image space
-    and verifies pixel-exact identity against the teammate's `localize_and_crop_od_roi`.
+    Executes the unmodified `localize_and_crop_od_roi` function from
+    `PID_ODandCupSegmentation.ipynb` and captures its `(x1, y1, x2, y2)` crop
+    coordinates on return via `sys.setprofile`, without reimplementing any logic.
     """
-    h, w = img_bgr.shape[:2]
-    gray = cv.cvtColor(img_bgr, cv.COLOR_BGR2GRAY)
+    coords: dict[str, int] = {}
+    target_code = teammate_localize_fn.__code__
+    prev_prof = sys.getprofile()
 
-    nz = gray[gray > 5]
-    if len(nz) == 0:
-        raise ValueError("Empty or completely dark fundus image.")
-    fov_thresh = max(20, int(np.percentile(nz, 8)))
-    _, fov_mask = cv.threshold(gray, fov_thresh, 255, cv.THRESH_BINARY)
-    fov_mask = cv.morphologyEx(
-        fov_mask, cv.MORPH_CLOSE, cv.getStructuringElement(cv.MORPH_ELLIPSE, (25, 25))
-    )
+    def _profiler(frame: Any, event: str, arg: Any) -> None:
+        if prev_prof is not None:
+            prev_prof(frame, event, arg)
+        if event == "return" and frame.f_code is target_code:
+            loc = frame.f_locals
+            for k in ("x1", "y1", "x2", "y2"):
+                if k in loc:
+                    coords[k] = int(loc[k])
 
-    fov_y, fov_x = np.where(fov_mask > 0)
-    fov_diameter = max(fov_y.max() - fov_y.min(), fov_x.max() - fov_x.min())
+    sys.setprofile(_profiler)
+    try:
+        roi_bgr = teammate_localize_fn(img_bgr, target_size=target_size)
+    finally:
+        sys.setprofile(prev_prof)
 
-    scale = 512.0 / max(h, w)
-    small_bgr = cv.resize(
-        img_bgr, (int(w * scale), int(h * scale)), interpolation=cv.INTER_AREA
-    )
-    small_fov = cv.resize(
-        fov_mask,
-        (small_bgr.shape[1], small_bgr.shape[0]),
-        interpolation=cv.INTER_NEAREST,
-    )
-
-    erode_k = max(35, int(0.15 * fov_diameter * scale))
-    safe_fov = cv.erode(
-        small_fov, cv.getStructuringElement(cv.MORPH_ELLIPSE, (erode_k, erode_k))
-    )
-
-    close_k = max(15, int(0.035 * small_bgr.shape[1]) | 1)
-    r_closed = cv.morphologyEx(
-        small_bgr[:, :, 2],
-        cv.MORPH_CLOSE,
-        cv.getStructuringElement(cv.MORPH_ELLIPSE, (close_k, close_k)),
-    )
-    blur_k = max(25, int(0.08 * small_bgr.shape[1]) | 1)
-    bright_map = cv.normalize(
-        cv.GaussianBlur(r_closed.astype(np.float32), (blur_k, blur_k), 0),
-        None,
-        0.0,
-        1.0,
-        cv.NORM_MINMAX,
-    )
-
-    bh_k = max(9, int(0.025 * small_bgr.shape[1]) | 1)
-    vessels = cv.morphologyEx(
-        small_bgr[:, :, 1],
-        cv.MORPH_BLACKHAT,
-        cv.getStructuringElement(cv.MORPH_ELLIPSE, (bh_k, bh_k)),
-    )
-    vessel_density = cv.normalize(
-        cv.GaussianBlur(vessels.astype(np.float32), (blur_k * 2 + 1, blur_k * 2 + 1), 0),
-        None,
-        0.0,
-        1.0,
-        cv.NORM_MINMAX,
-    )
-
-    od_score = bright_map * (0.35 + 0.65 * vessel_density)
-    od_score[safe_fov == 0] = 0
-
-    _, _, _, max_loc = cv.minMaxLoc(od_score)
-    cx = int(max_loc[0] / scale)
-    cy = int(max_loc[1] / scale)
-
-    half_box = int(0.16 * fov_diameter)
-    x1, y1 = max(0, cx - half_box), max(0, cy - half_box)
-    x2, y2 = min(w, cx + half_box), min(h, cy + half_box)
-
-    roi_bgr = teammate_localize_fn(img_bgr, target_size=target_size)
-    expected_roi = cv.resize(
-        img_bgr[y1:y2, x1:x2], (target_size, target_size), interpolation=cv.INTER_AREA
-    )
-    if not np.array_equal(roi_bgr, expected_roi):
-        raise AssertionError("Crop coordinates drifted from teammate localize_and_crop_od_roi!")
-
-    return roi_bgr, (x1, y1, x2, y2)
+    missing = [k for k in ("x1", "y1", "x2", "y2") if k not in coords]
+    if missing:
+        raise RuntimeError(
+            f"Could not capture crop coordinates {missing} from {teammate_localize_fn.__name__}"
+        )
+    return roi_bgr, (coords["x1"], coords["y1"], coords["x2"], coords["y2"])
 
 
 def project_roi_mask_to_full(
@@ -416,27 +369,51 @@ def evaluate_single_entry(
     return_arrays: bool = False,
 ) -> dict[str, Any]:
     """Runs full-resolution 4-layer mask evaluation on a single DRISHTI-GS eye."""
-    img_bgr = cv.imread(str(entry["image_path"]))
     od_soft = cv.imread(str(entry["od_softmap_path"]), cv.IMREAD_GRAYSCALE)
     oc_soft = cv.imread(str(entry["oc_softmap_path"]), cv.IMREAD_GRAYSCALE)
-    if img_bgr is None or od_soft is None or oc_soft is None:
-        raise FileNotFoundError(f"Missing image or SoftMap for {entry['image_id']}")
+    if od_soft is None or oc_soft is None:
+        raise FileNotFoundError(f"Missing SoftMap for {entry['image_id']}")
 
     with open(entry["cdr_path"], "r", encoding="utf-8") as f:
         exp_cdrs = [float(x) for x in f.read().strip().split()]
 
-    h, w = img_bgr.shape[:2]
-    roi_bgr, crop_box = localize_with_crop_coords(
-        img_bgr, pipeline["localize_and_crop_od_roi"], target_size=400
-    )
-    od_roi = pipeline["segment_optic_disk_joshi"](roi_bgr)
-    oc_roi = pipeline["segment_optic_cup_joshi"](roi_bgr, od_roi)
+    # Execute the original notebook's end-to-end `assess_glaucoma` entry point directly
+    # and capture its exact masks, crop coordinates, and unrounded CDRs on return.
+    loc_code = pipeline["localize_and_crop_od_roi"].__code__
+    assess_code = pipeline["assess_glaucoma"].__code__
+    captured_eval: dict[str, dict[str, Any]] = {}
+    prev_prof = sys.getprofile()
 
-    # Predicted vCDR & aCDR in ROI space (identical to teammate's assess_glaucoma)
-    od_ry = np.where(od_roi > 0)[0]
-    oc_ry = np.where(oc_roi > 0)[0]
-    pred_vcdr = float((oc_ry.max() - oc_ry.min()) / (od_ry.max() - od_ry.min() + 1e-6))
-    pred_acdr = float(np.count_nonzero(oc_roi > 0) / (np.count_nonzero(od_roi > 0) + 1e-6))
+    def _eval_profiler(frame: Any, event: str, arg: Any) -> None:
+        if prev_prof is not None:
+            prev_prof(frame, event, arg)
+        if event == "return":
+            code = frame.f_code
+            if code is loc_code:
+                captured_eval["loc"] = dict(frame.f_locals)
+            elif code is assess_code:
+                captured_eval["assess"] = dict(frame.f_locals)
+
+    sys.setprofile(_eval_profiler)
+    try:
+        pipeline["assess_glaucoma"](str(entry["image_path"]), visualize=False)
+    finally:
+        sys.setprofile(prev_prof)
+
+    loc_vars = captured_eval["loc"]
+    assess_vars = captured_eval["assess"]
+    img_bgr = assess_vars["img_bgr"]
+    h, w = img_bgr.shape[:2]
+    crop_box = (
+        int(loc_vars["x1"]),
+        int(loc_vars["y1"]),
+        int(loc_vars["x2"]),
+        int(loc_vars["y2"]),
+    )
+    od_roi = assess_vars["od_mask"]
+    oc_roi = assess_vars["oc_mask"]
+    pred_vcdr = float(assess_vars["vcdr"])
+    pred_acdr = float(assess_vars["area_cdr"])
 
     # Project predicted masks back onto native (H, W) resolution
     pred_od = project_roi_mask_to_full(od_roi, crop_box, (h, w))
@@ -1568,38 +1545,51 @@ def run_pipeline_with_trace(
     so every intermediate step can be inspected visually without inventing or copying
     any algorithm logic.
     """
-    img_bgr = cv.imread(str(entry["image_path"]))
     od_soft = cv.imread(str(entry["od_softmap_path"]), cv.IMREAD_GRAYSCALE)
     oc_soft = cv.imread(str(entry["oc_softmap_path"]), cv.IMREAD_GRAYSCALE)
-    if img_bgr is None or od_soft is None or oc_soft is None:
-        raise FileNotFoundError(f"Missing image or SoftMap for {entry['image_id']}")
-
-    roi_bgr, crop_box = localize_with_crop_coords(
-        img_bgr, pipeline["localize_and_crop_od_roi"], target_size=400
-    )
+    if od_soft is None or oc_soft is None:
+        raise FileNotFoundError(f"Missing SoftMap for {entry['image_id']}")
 
     captured: dict[str, dict[str, Any]] = {}
-    tracked_names = {
-        "build_od_multidimensional_features",
-        "segment_optic_disk_joshi",
-        "_compute_crossing_number",
-        "detect_rbends_joshi",
-        "fit_cup_spline_through_rbends",
-        "segment_optic_cup_joshi",
+    tracked_codes = {
+        pipeline[name].__code__: name
+        for name in (
+            "localize_and_crop_od_roi",
+            "build_od_multidimensional_features",
+            "segment_optic_disk_joshi",
+            "_compute_crossing_number",
+            "detect_rbends_joshi",
+            "fit_cup_spline_through_rbends",
+            "segment_optic_cup_joshi",
+            "assess_glaucoma",
+        )
     }
 
     prev_prof = sys.getprofile()
 
     def _profiler(frame: Any, event: str, arg: Any) -> None:
-        if event == "return" and frame.f_code.co_name in tracked_names:
-            captured[frame.f_code.co_name] = dict(frame.f_locals)
+        if prev_prof is not None:
+            prev_prof(frame, event, arg)
+        if event == "return" and frame.f_code in tracked_codes:
+            captured[tracked_codes[frame.f_code]] = dict(frame.f_locals)
 
     sys.setprofile(_profiler)
     try:
-        od_smooth = pipeline["segment_optic_disk_joshi"](roi_bgr)
-        oc_final = pipeline["segment_optic_cup_joshi"](roi_bgr, od_smooth)
+        pipeline["assess_glaucoma"](str(entry["image_path"]), visualize=False)
     finally:
         sys.setprofile(prev_prof)
+
+    loc_vars = captured["localize_and_crop_od_roi"]
+    assess_vars = captured["assess_glaucoma"]
+    roi_bgr = assess_vars["roi_bgr"]
+    od_smooth = assess_vars["od_mask"]
+    oc_final = assess_vars["oc_mask"]
+    crop_box = (
+        int(loc_vars["x1"]),
+        int(loc_vars["y1"]),
+        int(loc_vars["x2"]),
+        int(loc_vars["y2"]),
+    )
 
     # Map expert 3/4 GT masks into the same 400x400 ROI solely for side-by-side reference
     x1, y1, x2, y2 = crop_box
