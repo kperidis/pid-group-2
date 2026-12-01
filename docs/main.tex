@@ -367,21 +367,22 @@ Across the project, we kept a clean split between the classical segmentation pip
 2026-11-12 & 3.0 & Kostas & Initial study of Joshi et al.~\cite{joshi2011} and DRISHTI-GS structure; project phasing and Seguimiento~1 proposal preparation. \\
 2026-11-12 & 3.0 & Paula  & Initial study of Joshi et al.~\cite{joshi2011} and DRISHTI-GS structure; project phasing and Seguimiento~1 proposal preparation. \\
 2026-11-16 & 1.0 & Kostas & Created \texttt{pid-group-2} repository layout (\texttt{data/}, \texttt{docs/}, \texttt{notebooks/}, \texttt{results/}, \texttt{src/}), \texttt{.gitignore}, \texttt{requirements.txt}, \texttt{README.md}, and resolved upstream Git tracking. \\
-2026-11-17 & 2.0 & Paula  & Reading of the paper, understanding of the formulas, and attempts at initial implementation. \\
-2026-11-17 & 1.5 & Paula  & Understanding of the initial structure, testing of it, and finding errors. \\
+2026-11-17 & 3.5 & Paula  & Reading of the paper, understanding of the mathematical formulas, initial implementation structure, testing, and error identification. \\
 2026-11-17 & 2.5 & Paula  & Fixing cropping issues and OD segmentation. \\
-2026-11-17 & 5.0 & Paula  & Fixing \emph{r-bends} and cup segmentation, and making the accuracy tester of the dataset. \\
-2026-11-17 & 1.0 & Paula  & Learning additional information on glaucoma classification during and after the implementation. \\
-2026-11-17 & 1.0 & Paula  & Small explanations on the notebook and making of the initial implementation PDF. \\
+2026-11-18 & 5.0 & Paula  & Fixing \emph{r-bends} and cup segmentation, and implementing the dataset accuracy tester. \\
+2026-11-18 & 2.0 & Paula  & Studying additional glaucoma classification concepts, adding notebook explanations, and preparing the initial implementation PDF. \\
 2026-11-18 & 1.0 & Kostas & Mathematical review of Joshi et al.~\cite{joshi2011} (localized vector-valued Chan--Vese energy, \emph{r-bends}, evaluation measures) and inspection of DRISHTI-GS \texttt{SoftMap} and \texttt{cdrValues.txt} schemas. \\
 2026-11-19 & 1.0 & Kostas & Technical code review of \texttt{PID\_\allowbreak ODandCupSegmentation.ipynb} against Joshi et al.~\cite{joshi2011} and diagnostic vCDR verification against 4-expert \texttt{Test\_GT} ground truth. \\
 2026-11-19 & 2.5 & Kostas & Authored Documentation v1 in LaTeX (\texttt{docs/\allowbreak main.tex} Sections~1--6, Table~\ref{tab:adaptations}, preliminary ground-truth analysis, extracted figures, references) and Seguimiento~2 objectives revision. \\
 2026-11-26 & 3.5 & Kostas & Implemented full-resolution 101-image SoftMap mask evaluation suite (\texttt{src/\allowbreak mask\_evaluation.py}), evaluation notebook (\texttt{PID\_\allowbreak MaskAccuracyEvaluation.ipynb}), 360$^\circ$ radial/$\text{HD}_{95}$/ROC analysis, 8-stage \emph{r-bend} debugger, and portable dataset path discovery. \\
+2026-11-26 & 6.0 & Paula & Additional work on the final segmentation implementation and thorough review and understanding of the full pipeline. \\
 2026-11-29 & 5.0 & Kostas & Refactored \texttt{src/\allowbreak mask\_evaluation.py} via \texttt{sys.setprofile} to ensure zero reimplemented notebook code, audited all 86 comments/docstrings, refined and compiled Documentation (\texttt{docs/\allowbreak main.tex}, \texttt{README.md}), and prepared the individual Seguimiento~3 report. \\
-2026-11-30 & 3.5 & Paula  & Parameter sensitivity experimentation on optic cup segmentation (pallor thresholding, bilateral symmetry scaling, radial/vicinity gates, ROS bend thresholds, and spline sector replacement) and comparative metric evaluation. \\
-2026-11-30 & 0.5 & Paula  & Additions and updates to the project documentation (\texttt{docs/\allowbreak main.tex}, Section~4.6 and Section~9 time log). \\
+2026-11-29 & 2.0 & Paula  & Understanding and experimentation on the \texttt{PID\_\allowbreak MaskAccuracyEvaluation.ipynb} evaluation notebook. \\
+2026-11-30 & 7.0 & Paula  & Parameter sensitivity experimentation on optic cup segmentation (pallor thresholding, bilateral symmetry scaling, radial/vicinity gates, ROS bend thresholds, and spline sector replacement) and comparative metric evaluation. \\
+2026-11-30 & 4.0 & Paula  & Additions and updates to the project documentation. \\
+Several    & 6.0 & Both   & Joint project planning and technical discussions of Joshi et al.~\cite{joshi2011} throughout development. \\
 \midrule
-\multicolumn{2}{@{}l}{\textbf{Subtotal to Date}} & \multicolumn{2}{l}{Kostas: \textbf{17.0 h} \;|\; Paula: \textbf{20.0 h}} \\
+\multicolumn{2}{@{}l}{\textbf{Subtotal to Date}} & \multicolumn{2}{l}{Kostas: \textbf{23.0 h} \;|\; Paula: \textbf{41.0 h}} \\
 \bottomrule
 \end{tabular}
 \end{table}
