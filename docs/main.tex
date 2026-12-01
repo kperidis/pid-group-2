@@ -16,6 +16,7 @@
 \usepackage{array}
 \usepackage{booktabs}
 \usepackage{float}
+\usepackage[section]{placeins}
 \usepackage{graphicx}
 \graphicspath{{docs/}{./}}
 \usepackage[colorlinks=true, allcolors=blue]{hyperref}
@@ -306,6 +307,12 @@ Because the Optic Disk matches specialist contours closely, error in $\text{vCDR
 \label{fig:cdr_roc}
 \end{figure}
 
+\subsection{Parameter Experimentation}
+
+To investigate whether the opposite segmentation biases observed on Glaucoma and Normal eyes could be reduced without departing from the classical framework of Joshi et al.~\cite{joshi2011}, we conducted controlled parameter sensitivity experiments on the optic cup stage. Specifically, we tested adjusting: (i) the CIE $L^*a^*b^*$ pallor threshold offset ($\mu + k\sigma$) and bilateral vertical-axis symmetry reflection scale; (ii) the inner neuroretinal rim erosion margin and radial gate bounds ($r_{\text{OD}}$ range and maximum pallor vicinity) used to filter candidate vessel bends; (iii) the Region-of-Support (ROS) bend angle and prominence cutoffs ($\theta_{\max}$ and minimum prominence); and (iv) the angular sector width used to replace pallor anchors around detected \emph{r-bends} during closed periodic cubic spline fitting.
+
+Across all trials, tuning parameters to curb horizontal over-expansion on low-contrast Normal eyes (such as raising the pallor threshold or reducing the symmetry reflection factor) systematically reduced Glaucoma recall by suppressing weaker polar pallor cues, whereas relaxing radial, vicinity, and bend-angle thresholds to capture superior and inferior bends in advanced Glaucoma reduced Normal precision without improving overall overlap. Because none of the tested variations yielded a meaningful net gain without degrading performance on the complementary cohort or metric, we retained our original parameter configuration throughout the final pipeline.
+
 \section{User Guide}
 
 To reproduce the segmentation pipeline and full 101-image evaluation locally:
@@ -344,32 +351,42 @@ For the inner optic cup ($0.757$ Dice), Precision, Recall, radial profiles, and 
 
 Across the project, we kept a clean split between the classical segmentation pipeline (led by Paula in \texttt{PID\_\allowbreak ODandCupSegmentation.ipynb}) and the full-resolution evaluation and documentation suite (led by Kostas in \texttt{src/\allowbreak mask\_evaluation.py}, \texttt{PID\_\allowbreak MaskAccuracyEvaluation.ipynb}, and \texttt{docs/}). Running the original segmentation functions directly without duplicating or editing them kept every metric faithful to the actual code, and checking pixel-level agreement against all four specialists gave a clearer view of both strengths and limitations than binary folder accuracy alone.
 
+\clearpage
 \section{Time Log}
 
 \begin{table}[H]
 \centering
 \caption{Individual time log through Seguimiento 3 (target: 50 hours per member).}
 \label{tab:timelog}
-\small
-\begin{tabular}{@{}lcl>{\raggedright\arraybackslash}p{8.2cm}@{}}
+\scriptsize
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{@{}lcl>{\raggedright\arraybackslash}p{8.4cm}@{}}
 \toprule
 \textbf{Date} & \textbf{Time (h)} & \textbf{Member} & \textbf{Activity Performed} \\
 \midrule
 2026-11-12 & 3.0 & Kostas & Initial study of Joshi et al.~\cite{joshi2011} and DRISHTI-GS structure; project phasing and Seguimiento~1 proposal preparation. \\
 2026-11-12 & 3.0 & Paula  & Initial study of Joshi et al.~\cite{joshi2011} and DRISHTI-GS structure; project phasing and Seguimiento~1 proposal preparation. \\
 2026-11-16 & 1.0 & Kostas & Created \texttt{pid-group-2} repository layout (\texttt{data/}, \texttt{docs/}, \texttt{notebooks/}, \texttt{results/}, \texttt{src/}), \texttt{.gitignore}, \texttt{requirements.txt}, \texttt{README.md}, and resolved upstream Git tracking. \\
+2026-11-17 & 2.0 & Paula  & Reading of the paper, understanding of the formulas, and attempts at initial implementation. \\
+2026-11-17 & 1.5 & Paula  & Understanding of the initial structure, testing of it, and finding errors. \\
+2026-11-17 & 2.5 & Paula  & Fixing cropping issues and OD segmentation. \\
+2026-11-17 & 5.0 & Paula  & Fixing \emph{r-bends} and cup segmentation, and making the accuracy tester of the dataset. \\
+2026-11-17 & 1.0 & Paula  & Learning additional information on glaucoma classification during and after the implementation. \\
+2026-11-17 & 1.0 & Paula  & Small explanations on the notebook and making of the initial implementation PDF. \\
 2026-11-18 & 1.0 & Kostas & Mathematical review of Joshi et al.~\cite{joshi2011} (localized vector-valued Chan--Vese energy, \emph{r-bends}, evaluation measures) and inspection of DRISHTI-GS \texttt{SoftMap} and \texttt{cdrValues.txt} schemas. \\
 2026-11-19 & 1.0 & Kostas & Technical code review of \texttt{PID\_\allowbreak ODandCupSegmentation.ipynb} against Joshi et al.~\cite{joshi2011} and diagnostic vCDR verification against 4-expert \texttt{Test\_GT} ground truth. \\
 2026-11-19 & 2.5 & Kostas & Authored Documentation v1 in LaTeX (\texttt{docs/\allowbreak main.tex} Sections~1--6, Table~\ref{tab:adaptations}, preliminary ground-truth analysis, extracted figures, references) and Seguimiento~2 objectives revision. \\
 2026-11-26 & 3.5 & Kostas & Implemented full-resolution 101-image SoftMap mask evaluation suite (\texttt{src/\allowbreak mask\_evaluation.py}), evaluation notebook (\texttt{PID\_\allowbreak MaskAccuracyEvaluation.ipynb}), 360$^\circ$ radial/$\text{HD}_{95}$/ROC analysis, 8-stage \emph{r-bend} debugger, and portable dataset path discovery. \\
 2026-11-29 & 5.0 & Kostas & Refactored \texttt{src/\allowbreak mask\_evaluation.py} via \texttt{sys.setprofile} to ensure zero reimplemented notebook code, audited all 86 comments/docstrings, refined and compiled Documentation (\texttt{docs/\allowbreak main.tex}, \texttt{README.md}), and prepared the individual Seguimiento~3 report. \\
-\addlinespace
+2026-11-30 & 3.0 & Paula  & Parameter sensitivity experimentation on optic cup segmentation (pallor thresholding, bilateral symmetry scaling, radial/vicinity gates, ROS bend thresholds, and spline sector replacement) and comparative metric evaluation. \\
+2026-11-30 & 1.0 & Paula  & Additions and updates to the project documentation (\texttt{docs/\allowbreak main.tex}, Section~4.6 and Section~9 time log). \\
 \midrule
-\multicolumn{2}{@{}l}{\textbf{Subtotal to Date}} & \multicolumn{2}{l}{Kostas: \textbf{17.0 h} \;|\; Paula: \textbf{3.0 h} (+ Phase 2 implementation)} \\
+\multicolumn{2}{@{}l}{\textbf{Subtotal to Date}} & \multicolumn{2}{l}{Kostas: \textbf{17.0 h} \;|\; Paula: \textbf{20.0 h}} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
+\clearpage
 {\small
 \begin{thebibliography}{10}
 
