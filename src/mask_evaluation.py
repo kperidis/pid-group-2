@@ -746,7 +746,7 @@ def plot_case_diagnostic_strip(
     axes[1].imshow(p2_u8)
     axes[1].set_title(
         f"Optic Disk Pixel Diff\n"
-        f"Dice={rec['od_dice']:.3f} | IoU={rec['od_iou']:.3f}\n"
+        f"Dice={rec['od_dice']:.3f} | IoU={rec['od_iou']:.3f} | HD95={rec['od_hd95_px']:.1f}px\n"
         f"Prec={rec['od_precision']:.2f}, Rec={rec['od_recall']:.2f} | D={rec['od_radial_mae_px']:.1f}px",
         fontsize=9.5,
     )
@@ -759,7 +759,7 @@ def plot_case_diagnostic_strip(
     axes[2].imshow(p3_u8)
     axes[2].set_title(
         f"Optic Cup Pixel Diff (+ 1/4 & 4/4 Bounds)\n"
-        f"Dice={rec['oc_dice']:.3f} | SoftDice={rec['oc_soft_dice']:.3f}\n"
+        f"Dice={rec['oc_dice']:.3f} | SoftDice={rec['oc_soft_dice']:.3f} | HD95={rec['oc_hd95_px']:.1f}px\n"
         f"Prec={rec['oc_precision']:.2f}, Rec={rec['oc_recall']:.2f} | "
         f"InDisagree={100*rec['oc_disagreement_err_share']:.0f}%",
         fontsize=9.5,
@@ -1281,21 +1281,21 @@ def print_single_structure_report(
 
     print("\nOutline Distance & Multi-Doctor Gray-Zone Check:")
     print(
-        f"{'Group':<18} | {'Avg Gap (px)':>15} | {'Gap (% Disk R)':>15} | "
+        f"{'Group':<18} | {'Avg Gap (px)':>15} | {'HD95 (px)':>15} | {'Gap (% Disk R)':>14} | "
         f"{'Top / Bottom Bias':>19} | {'Soft Dice':>11} | {'In Gray Zone':>12}"
     )
-    print("-" * 98)
+    print("-" * 116)
     for name, sub in _subset_rows(records):
         sup = np.mean([r[f"{p}_bias_sup_pct"] for r in sub])
         inf = np.mean([r[f"{p}_bias_inf_pct"] for r in sub])
         gz = 100.0 * np.mean([r[f"{p}_disagreement_err_share"] for r in sub])
         sd = np.mean([r[f"{p}_soft_dice"] for r in sub])
         print(
-            f"{name:<18} | {_fmt_msd(sub, f'{p}_radial_mae_px'):>15} | "
-            f"{_fmt_msd(sub, f'{p}_radial_mae_pct_rod'):>14}% | "
+            f"{name:<18} | {_fmt_msd(sub, f'{p}_radial_mae_px'):>15} | {_fmt_msd(sub, f'{p}_hd95_px'):>15} | "
+            f"{_fmt_msd(sub, f'{p}_radial_mae_pct_rod'):>13}% | "
             f"{sup:>+7.1f}% / {inf:>+7.1f}% | {sd:>11.3f} | {gz:>11.1f}%"
         )
-    print("-" * 98)
+    print("-" * 116)
 
 
 def print_cdr_and_screening_report(
