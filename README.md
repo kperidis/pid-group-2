@@ -32,9 +32,9 @@ pid-group-2/
 ├── data/
 │   └── DRISHTI-GS/                           # 101 fundus scans (Training/ & Test/) and 4-expert GT masks
 ├── docs/
-│   ├── figures/                              # Figures embedded in docs/main.tex
-│   ├── main.tex                              # Technical report source
-│   ├── main.pdf                              # Compiled 16-page technical report
+│   ├── figures/                              # Figures embedded in docs/documentacion.tex
+│   ├── documentacion.tex                     # Technical report source
+│   ├── documentacion.pdf                     # Compiled 16-page technical report
 │   ├── presentacion.pptx                     # Presentation slide deck (source)
 │   └── presentacion.pdf                      # Presentation slide deck (PDF)
 ├── notebooks/
