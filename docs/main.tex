@@ -25,7 +25,7 @@
 Segmentation from Monocular Retinal Images}
 \author{Konstantinos Peridis \and Paula Ben\'itez Baeza\\
 \small Procesamiento de Im\'agenes Digitales (PID) --- Universidad de Sevilla --- Group 2}
-\date{December 1, 2026}
+\date{December 12, 2026}
 
 \begin{document}
 \maketitle
@@ -139,7 +139,7 @@ The classical segmentation pipeline is implemented in Python using OpenCV, NumPy
 
 \begin{enumerate}
     \item \textbf{Optic Disk Localization and Region Cropping:} Masks the circular retinal field of view (FOV) from black background borders, erodes it inward by 15\% of FOV diameter to discard bright peripheral camera glare, and combines a vessel-closed Red brightness map with a Green Black-Hat vascular convergence density map ($\text{score} = \text{bright} \times (0.35 + 0.65\,\text{density})$). A square region of interest (ROI) of half-width $0.16$ times the FOV diameter around the peak is resized to $400\times 400$ pixels.
-    \item \textbf{Multidimensional Disk Feature Construction:} Generates a $400\times 400\times 3$ normalized feature tensor comprising: (i) $(25\times 25)$ elliptical morphological closing followed by Gaussian smoothing on the Red channel; (ii) the maximum absolute response of a 6-orientation Gabor filter bank ($\theta \in \{0^\circ,30^\circ,\dots,150^\circ\}$); and (iii) $(15\times 15)$ local intensity standard deviation.
+    \item \textbf{Multidimensional Disk Feature Construction:} Builds a $400\times 400\times 3$ normalized feature stack from the Red channel after $(25\times 25)$ elliptical closing and Gaussian smoothing, the peak absolute response across a 6-orientation Gabor filter bank ($\theta \in \{0^\circ,30^\circ,\dots,150^\circ\}$), and the $(15\times 15)$ local intensity standard deviation.
     \item \textbf{Optic Disk Contour Evolution:} Downsamples the three feature channels to $200\times 200$, initializes the level-set $\phi$ via central Otsu thresholding and a signed distance transform, and evolves the localized vector-valued Chan--Vese model (channel weights $(1.0, 0.35, 0.35)$, 120 iterations). Relative to the theoretical PDE in Equations~(3)--(4), three numerical approximations keep evolution fast and stable: the circular local neighborhood $\kappa$ is approximated by a $49\times 49$ box filter (\texttt{cv.blur}), the $\alpha$ curvature regularization term is approximated by blending $20\%$ Gaussian smoothing ($5\times 5$, $\sigma=1.0$) at each step, and the $\beta$ distance regularization term is enforced via periodic exact signed-distance re-initialization (\texttt{distanceTransform}) every 20 iterations. The primary central component is selected, converted to its convex hull, and smoothed by ellipse fitting.
     \item \textbf{Optic Cup Delineation via Pallor and Vessel Bends:} Extracts vessels inside the OD via multi-scale Green Black-Hat filtering ($11\times 11$ and $21\times 21$, 80th percentile). Simultaneously extracts pallor in CIE $L^*a^*b^*$ using vessel-closed $0.45\,L^*_{\text{norm}} + 0.55\,(255-a^*)_{\text{norm}}$, thresholded at $\mu + 0.68\sigma$ inside an eroded inner rim margin. When nasal vessels shift the pallor hull horizontally beyond $11\%$ of the disk width, bilateral vertical symmetry is applied. Vessel skeletons split via Rutovitz $CN \le 2$ are scanned with a fixed 6-pixel support arm for bend minima ($\theta \in [65^\circ,152^\circ]$, prominence $\ge 10^\circ$) within $0.28\text{--}0.84\,R_{\text{OD}}$ near the pallor hull. A closed periodic cubic spline replaces pallor anchors within $\pm 22^\circ$ of detected \emph{r-bends} and clips the cup to the inner rim margin.
     \item \textbf{Cup-to-Disk Ratio Estimation:} Computes the vertical and area cup-to-disk ratios ($\text{vCDR}$ and $\text{aCDR}$) directly from the segmented disk and cup masks, along with a baseline screening flag ($\text{vCDR} \ge 0.55$).
@@ -309,7 +309,7 @@ Because the Optic Disk matches specialist contours closely, error in $\text{vCDR
 
 \subsection{Parameter Experimentation}
 
-To investigate whether the opposite segmentation biases observed on Glaucoma and Normal eyes could be reduced without departing from the classical framework of Joshi et al.~\cite{joshi2011}, we conducted controlled parameter sensitivity experiments on the optic cup stage. Specifically, we tested adjusting: (i) the CIE $L^*a^*b^*$ pallor threshold offset ($\mu + k\sigma$) and bilateral vertical-axis symmetry reflection scale; (ii) the inner neuroretinal rim erosion margin and radial gate bounds ($r_{\text{OD}}$ range and maximum pallor vicinity) used to filter candidate vessel bends; (iii) the Region-of-Support (ROS) bend angle and prominence cutoffs ($\theta_{\max}$ and minimum prominence); and (iv) the angular sector width used to replace pallor anchors around detected \emph{r-bends} during closed periodic cubic spline fitting.
+To test whether the opposite errors on Glaucoma and Normal eyes could be reduced within the classical Joshi et al.~\cite{joshi2011} pipeline, we ran a parameter sweep on the optic cup stage. We varied the CIE $L^*a^*b^*$ pallor threshold ($\mu + k\sigma$) and vertical symmetry reflection scale, the inner rim erosion margin and radial/pallor distance gates for candidate vessel bends, the Region-of-Support bend angle and prominence cutoffs, and the angular sector width around detected \emph{r-bends} where pallor spline anchors are replaced.
 
 Across all trials, tuning parameters to curb horizontal over-expansion on low-contrast Normal eyes (such as raising the pallor threshold or reducing the symmetry reflection factor) systematically reduced Glaucoma recall by suppressing weaker polar pallor cues, whereas relaxing radial, vicinity, and bend-angle thresholds to capture superior and inferior bends in advanced Glaucoma reduced Normal precision without improving overall overlap. Because none of the tested variations yielded a meaningful net gain without degrading performance on the complementary cohort or metric, we retained our original parameter configuration throughout the final pipeline.
 
@@ -317,29 +317,45 @@ Across all trials, tuning parameters to curb horizontal over-expansion on low-co
 
 To reproduce the segmentation pipeline and full 101-image evaluation locally:
 \begin{enumerate}\sloppy
-    \item Create a Python environment and install dependencies from \texttt{requirements.txt} (\texttt{numpy}, \texttt{scipy}, \texttt{opencv-python}, \texttt{scikit-image}, \texttt{matplotlib}, \texttt{jupyter}).
-    \item Ensure the DRISHTI-GS dataset resides under \texttt{data/\allowbreak DRISHTI-GS/\allowbreak Training} and \texttt{data/\allowbreak DRISHTI-GS/\allowbreak Test}. Both notebooks automatically resolve \texttt{\_data\_root} relative to the repository root.
-    \item Run \texttt{notebooks/\allowbreak PID\_\allowbreak ODandCupSegmentation.ipynb} to execute the segmentation pipeline and \texttt{assess\_glaucoma(\allowbreak image\_path,\allowbreak visualize=True)} on individual fundus PNGs.
-    \item Run \texttt{notebooks/\allowbreak PID\_\allowbreak MaskAccuracyEvaluation.ipynb} (powered by \texttt{src/\allowbreak mask\_\allowbreak evaluation.py}) to reproduce all 101-image OD, OC, and $\text{vCDR}$ tables, export \texttt{results/\allowbreak mask\_\allowbreak evaluation\_\allowbreak per\_\allowbreak image.csv}, and render the diagnostic strips and 8-stage \emph{r-bend} visual debugger plots under \texttt{results/\allowbreak figures/}.
+    \item Create a Python~3.10+ virtual environment and install the dependencies listed in \texttt{requirements.txt} (\texttt{numpy}, \texttt{scipy}, \texttt{opencv-python}, \texttt{scikit-image}, \texttt{matplotlib}, \texttt{jupyter}).
+    \item Download the public DRISHTI-GS dataset~\cite{sivaswamy2014} from the IIIT Hyderabad portal or its Kaggle mirror (excluded from Git tracking due to file size). When extracting the archive, strip the outer timestamped wrapper folders so the directory tree matches the exact case-sensitive layout below:
+{\footnotesize
+\begin{verbatim}
+data/DRISHTI-GS/
+  Training/
+    Images/GLAUCOMA/*.png, Images/NORMAL/*.png, GT/
+  Test/
+    Images/glaucoma/*.png, Images/normal/*.png, Test_GT/
+\end{verbatim}
+}
+Once unpacked there, the segmentation notebook resolves \texttt{\_data\_root} automatically, while the evaluation notebook locates the project root via \texttt{src/\allowbreak mask\_\allowbreak evaluation.py}.
+    \item Open \texttt{notebooks/\allowbreak PID\_\allowbreak ODandCupSegmentation.ipynb} to run the segmentation functions and test \texttt{assess\_glaucoma(\allowbreak image\_path,\allowbreak visualize=True)} on individual fundus scans.
+    \item Open \texttt{notebooks/\allowbreak PID\_\allowbreak MaskAccuracyEvaluation.ipynb} (which imports \texttt{src/\allowbreak mask\_\allowbreak evaluation.py} as a library module) to reproduce all 101-image OD, OC, and $\text{vCDR}$ tables, write \texttt{results/\allowbreak mask\_\allowbreak evaluation\_\allowbreak per\_\allowbreak image.csv}, and save the diagnostic strips and 8-stage \emph{r-bend} debug figures under \texttt{results/\allowbreak figures/}.
 \end{enumerate}
 
 \section{Use of AI in This Work}
 
-In accordance with course guidelines, all use of Artificial Intelligence tools across Phases~1--3 is declared below and remains under continuous verification by the group members:
+In accordance with course guidelines, all use of Artificial Intelligence tools across Phases~1--4 is declared below.
 
-\begin{itemize}\sloppy
-    \item \textbf{Tools Used:} Antigravity IDE agentic coding assistant powered by Google Gemini (accessed via a paid personal account) used by Konstantinos for conceptual tutoring, repository troubleshooting, evaluation engineering, and LaTeX drafting support.
-    \item \textbf{Objective:} Clarifying mathematical formulations in Joshi et al.~\cite{joshi2011} (localized Chan--Vese gradient flow, Rutovitz Crossing Number, CIE $L^*a^*b^*$ pallor extraction); resolving initial Git tracking issues; scaffolding the full-resolution evaluation suite and 8-stage visual debugger (\texttt{src/\allowbreak mask\_evaluation.py}, \texttt{PID\_\allowbreak MaskAccuracyEvaluation.ipynb}); refactoring evaluation hooks via \texttt{sys.setprofile} so zero original notebook functions are reimplemented or altered; explaining overlap/boundary metrics (Precision, Recall, Dice, $\text{HD}_{95}$, SoftMap contour extraction); and drafting Documentation v1/v2.\\
-    \item \textbf{Verification of Responses:} Every theoretical claim, code hook, and metric was cross-checked directly against the IEEE TMI PDF~\cite{joshi2011}, \texttt{notebooks/\allowbreak PID\_\allowbreak ODandCupSegmentation.ipynb}, raw \texttt{SoftMap} / \texttt{cdrValues.txt} ground-truth files, and \texttt{results/\allowbreak mask\_evaluation\_per\_image.csv}. After refactoring \texttt{mask\_evaluation.py}, all 86 script comments/docstrings were extracted and manually audited, and the profiler hooks were tested to ensure the original notebook remained untouched. Three concrete AI flaws were detected and corrected during verification: (1) rejecting an initial AI-proposed evaluation based solely on scalar \texttt{vCDR} comparison (which hides cancelling disk/cup errors) in favor of full-resolution pixel-level \texttt{SoftMap} evaluation (\texttt{Dice}, \texttt{Precision}, \texttt{Recall}, $\text{HD}_{95}$); (2) removing an unnecessary \texttt{Training}/\texttt{Test} folder split introduced by the AI (appropriate for supervised neural networks, not an unsupervised classical DIP method) and pooling all 101 scans; and (3) catching duplicated OD localization logic in the AI's initial \texttt{src/\allowbreak mask\_evaluation.py} draft and refactoring it via AST parsing and \texttt{sys.setprofile} to invoke the unmodified segmentation notebook directly.
-    \item \textbf{Data and Permissions:} Only publicly available academic materials were referenced: the DRISHTI-GS dataset~\cite{sivaswamy2014}, the IEEE reference paper~\cite{joshi2011}, and the group's own repository files. All reported tables and figures come directly from executed notebook outputs without synthetic modification.
-    \item \textbf{Traceability (Representative Prompts):}
-    \begin{enumerate}
-        \item \emph{Repository sync diagnosis:} Requested repair of missing upstream branch tracking and unrelated commit histories in \texttt{pid-group-2}; verified via commit-object SHA-1 inspection before running \texttt{git pull}.
-        \item \emph{Algorithmic and clinical Q\&A:} Requested step-by-step DIP explanations of vessel convergence density, localized vector-valued Chan--Vese, CIE $L^*a^*b^*$ pallor, Rutovitz Crossing Number, Precision/Recall/Dice/$\text{HD}_{95}$, and SoftMap contour extraction.
-        \item \emph{Zero-reimplementation refactoring \& comment audit:} Requested auditing \texttt{src/\allowbreak mask\_evaluation.py} against \texttt{PID\_\allowbreak ODandCupSegmentation.ipynb}, replacing duplicated localization/CDR logic with \texttt{sys.setprofile} hooks on \texttt{assess\_glaucoma}, and extracting all 86 comments/docstrings for manual verification.
-        \item \emph{Documentation v1/v2:} Requested authoring \texttt{docs/\allowbreak main.tex} (v1 and v2) integrating verified 101-image metrics, figures, and time logs.
-    \end{enumerate}
-\end{itemize}
+\paragraph{Tools Used.}
+Konstantinos used the Antigravity IDE coding assistant powered by Google Gemini (paid personal account). Paula used Google Gemini (personal account).
+
+\paragraph{Objective.}
+Paula used Gemini during the early phases to gather background explanations on Joshi et al.~\cite{joshi2011} and to draft an initial starting prototype for \texttt{PID\_\allowbreak ODandCupSegmentation.ipynb}, before debugging and tuning the pipeline manually. Konstantinos used Antigravity to review mathematical steps in the paper (localized Chan--Vese evolution, Rutovitz Crossing Number, and CIE $L^*a^*b^*$ pallor), fix an early Git upstream tracking issue, scaffold the evaluation module (\texttt{src/\allowbreak mask\_\allowbreak evaluation.py}) and evaluation notebook (\texttt{PID\_\allowbreak Mask\allowbreak Accuracy\allowbreak Evaluation.ipynb}), and help draft and format \texttt{docs/\allowbreak main.tex}, the slide deck (\texttt{docs/\allowbreak presentacion.pdf}), and the presentation notes (\texttt{docs/\allowbreak speech.md}).
+
+\paragraph{Verification of Responses.}
+Every formula, code hook, and reported number was checked against the IEEE TMI paper~\cite{joshi2011}, \texttt{PID\_\allowbreak ODand\allowbreak Cup\allowbreak Segmentation.ipynb}, the raw \texttt{SoftMap} and \texttt{cdrValues.txt} ground-truth files, and \texttt{mask\_\allowbreak evaluation\_\allowbreak per\_\allowbreak image.csv}. After refactoring \texttt{mask\_\allowbreak evaluation.py}, all 86 comments and docstrings in the script were extracted and checked line by line, and the \texttt{sys.setprofile} hooks were tested to confirm the segmentation notebook ran untouched. During this review we caught and fixed three concrete AI mistakes: first, we rejected an initial evaluation draft that only compared scalar \texttt{vCDR} values (which lets disk and cup size errors cancel out) and replaced it with full-resolution pixel overlap and boundary metrics; second, we removed an unnecessary \texttt{Training}/\texttt{Test} split that the AI had carried over from machine-learning benchmarks, pooling all 101 scans since our classical method has no trained weights; and third, we replaced duplicated localization code in the first draft of \texttt{mask\_\allowbreak evaluation.py} with AST loading and \texttt{sys.setprofile} capture so the evaluation calls the original notebook functions directly.
+
+\paragraph{Data and Permissions.}
+Only public academic material and our own code were passed to AI tools: the DRISHTI-GS dataset~\cite{sivaswamy2014}, the reference paper~\cite{joshi2011}, and files from this repository. All tables and figures in this report come directly from executed Python outputs without synthetic editing.
+
+\paragraph{Traceability (Representative Prompts).}
+\begin{enumerate}\sloppy
+    \item \emph{Repository sync diagnosis:} Asked to diagnose missing upstream branch tracking and unrelated Git histories in \texttt{pid-group-2}; verified commit SHA-1 hashes manually before pulling.
+    \item \emph{Algorithmic and clinical Q\&A:} Asked for step-by-step explanations of vessel convergence density, localized vector-valued Chan--Vese, CIE $L^*a^*b^*$ pallor, Rutovitz Crossing Number, Precision/Recall/Dice/$\text{HD}_{95}$, and SoftMap contour extraction.
+    \item \emph{Evaluation refactoring and comment audit:} Asked to audit \texttt{src/\allowbreak mask\_\allowbreak evaluation.py} against \texttt{PID\_\allowbreak ODand\allowbreak Cup\allowbreak Segmentation.ipynb}, replace duplicated localization and CDR code with \texttt{sys.setprofile} hooks on \texttt{assess\_glaucoma}, and list all 86 comments and docstrings for manual review.
+    \item \emph{Report drafting:} Asked to format \texttt{docs/\allowbreak main.tex} around our verified 101-image tables, diagnostic figures, and time logs.
+\end{enumerate}
 
 \section{Conclusions}
 
@@ -348,21 +364,48 @@ Testing our classical Joshi et al.~\cite{joshi2011} pipeline across all 101 DRIS
 For the inner optic cup ($0.757$ Dice), Precision, Recall, radial profiles, and $\text{HD}_{95}$ show why errors happen in each class. On glaucomatous eyes, Precision is high ($0.955$) while the inner rim margin and $0.84\,R_{\text{OD}}$ bound clip large cups inward by $-17.4\%$ and $-15.9\%$ at the poles. On healthy eyes, faint cup contrast causes pallor thresholding and mirroring to spread wider ($0.665$ Precision). Comparing $\text{vCDR}$ against 4-doctor ranges and ROC curves ($0.775$ automated vs.\ $0.924$ doctor ceiling) also explains why a fixed $0.55$ cutoff mislabels healthy eyes that naturally have large cups.
 
 \paragraph{Proposed Improvements.}
-Three targeted extensions emerge from our full-dataset error analysis: (i) replacing the fixed $\mu + 0.68\sigma$ threshold on min--max normalized pallor maps with a contrast-adaptive criterion and gating bilateral vertical mirroring by local pallor strength to curb horizontal over-segmentation on Normal eyes; (ii) introducing sector-specific vessel-bend orientation filtering (as in Joshi et al.~\cite{joshi2011}) and adaptive inner rim-margin relaxation to recover Superior and Inferior poles in advanced Glaucoma; and (iii) refactoring \texttt{PID\_\allowbreak ODandCupSegmentation.ipynb} so functions return intermediate arrays directly rather than relying on \texttt{sys.setprofile} hooks during evaluation.
+Our error analysis points to three practical next steps. First, replacing the fixed $\mu + 0.68\sigma$ cutoff on min--max normalized pallor maps with a contrast-adaptive threshold—and only applying vertical mirroring when local pallor contrast is strong—would reduce horizontal over-segmentation on Normal eyes. Second, filtering vessel bends by angular sector (as in Joshi et al.~\cite{joshi2011}) while relaxing the inner rim margin near the vertical poles would help recover missed superior and inferior cup extensions in advanced Glaucoma. Third, updating the functions in \texttt{PID\_\allowbreak ODand\allowbreak Cup\allowbreak Segmentation.ipynb} to return intermediate arrays directly would remove the need for \texttt{sys.setprofile} hooks in the evaluation script.
 
 \paragraph{Time-Plan Deviations, Lessons Learned, and AI Reflection.}
-Compared to the initial Seguimiento~1 plan, Paula invested heavier iterative effort in implementing the classical segmentation pipeline and conducting the 7.0\,h cup parameter sensitivity sweep (reaching $41.0$\,h to date), while Konstas led full-resolution evaluation engineering, mathematical auditing, and technical documentation ($31.0$\,h to date), reserving remaining Phase~4 hours for the final presentation slides, live 20-minute demo rehearsal, and final report polish. Key lessons learned are that scalar clinical ratios conceal opposite directional mask errors, and that while AI coding assistants accelerate scaffolding and LaTeX formatting, rigorous human auditing is indispensable to catch flawed domain assumptions (such as train/test splitting or scalar-only metrics) and ensure mathematical fidelity between equations and code.
+Compared to our initial Seguimiento~1 plan, Paula spent more time iterating on the segmentation pipeline and running the 7.0\,h cup parameter sweep, while Konstantinos focused on the full-resolution evaluation code, mathematical checks, and report writing. Both members completed the 50.0\,h allocation in Phase~4 by preparing the presentation slides (\texttt{docs/\allowbreak presentacion.pdf}), rehearsing the 20-minute talk and live notebook demo, and finalizing this report. Two main lessons stood out during the project: a single ratio like $\text{vCDR}$ can easily hide opposite mask errors on the disk and cup, and while AI assistants speed up boilerplate code and \LaTeX{} formatting, every output still needs to be checked against the paper and raw data to catch flawed assumptions such as unnecessary train/test splits or duplicated pipeline code.
 
 \section{Self-Evaluation}
 
-Across the project, we kept a clean split between the classical segmentation pipeline and cup parameter experimentation (led by Paula in \texttt{PID\_\allowbreak ODandCupSegmentation.ipynb}) and the full-resolution evaluation and documentation suite (led by Konstas in \texttt{src/\allowbreak mask\_evaluation.py}, \texttt{PID\_\allowbreak MaskAccuracyEvaluation.ipynb}, and \texttt{docs/}). Running the original segmentation functions directly without duplicating or editing them kept every metric faithful to the actual code, and checking pixel-level agreement against all four specialists gave a clearer view of both strengths and limitations than binary folder accuracy alone. Individual per-criterion scores against the official course grading rubric will be completed by both members for the final Phase~4 submission alongside the presentation slides and live demonstration.
+Table~\ref{tab:selfeval} reports both members' individual per-criterion scores against the official 9-item course rubric (\emph{Excellent} $= 1.00$, \emph{Good} $= 0.65$, \emph{Fair} $= 0.35$, \emph{Poor} $= 0.00$), weighted out of $7.00$ points via $\frac{7}{12}\sum_{i=1}^{9} w_i s_i$.
+
+\begin{table}[H]
+\centering
+\caption{Individual self-evaluation against the official 9-item course rubric (weighted out of $7.00$ points).}
+\label{tab:selfeval}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{5.5cm}ccc@{}}
+\toprule
+\textbf{Block} & \textbf{Criterion} & \textbf{Weight} & \textbf{Konstantinos} & \textbf{Paula} \\
+\midrule
+Presentation   & (1) Comprehension and mastery & $\times 3$ & 1.00 & 1.00 \\
+               & (2) Didactic delivery         & $\times 1$ & 1.00 & 1.00 \\
+               & (3) Team integration          & $\times 1$ & 1.00 & 1.00 \\
+\midrule
+Implementation & (4) Objectives                & $\times 2$ & 0.65 & 0.65 \\
+               & (5) Didactic aspects          & $\times 1$ & 1.00 & 1.00 \\
+               & (6) Experimentation and conclusions & $\times 1$ & 1.00 & 1.00 \\
+\midrule
+Documentation  & (7) Contents                  & $\times 1$ & 1.00 & 1.00 \\
+               & (8) Clarity and dissemination of contents & $\times 1$ & 1.00 & 0.65 \\
+               & (9) Bibliography and scientific resources & $\times 1$ & 0.65 & 0.65 \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Weighted Total (out of 7.00)}} & \textbf{12} & \textbf{6.39 / 7.00} & \textbf{6.18 / 7.00} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \clearpage
 \section{Time Log}
 
 \begin{table}[H]
 \centering
-\caption{Individual time log through Seguimiento 3 (target: 50 hours per member).}
+\caption{Individual time log for the final Phase 4 submission (target: 50 hours per member).}
 \label{tab:timelog}
 \scriptsize
 \renewcommand{\arraystretch}{0.95}
@@ -389,8 +432,14 @@ Across the project, we kept a clean split between the classical segmentation pip
 Nov 2026   & 4.0 & Kostas & Attendance and in-class work during two scheduled Seguimiento sessions (2.0\,h each, per course guidelines). \\
 2026-12-01 & 4.0 & Kostas & Seguimiento~3 review and defense preparation (DIP theory and metrics audit), documentation updates in \texttt{main.tex}, and compiled Seguimiento~3 submission. \\
 Several    & 6.0 & Both   & Joint project planning and technical discussions of Joshi et al.~\cite{joshi2011} throughout development. \\
+2026-12-03 & 4.0 & Kostas & Designed and built the final presentation. \\
+2026-12-05 & 3.0 & Both   & Joint presentation preparation. \\
+2026-12-07 & 3.0 & Kostas & Prepared individual speaking notes and technical Q\&A defense points. \\
+2026-12-09 & 3.0 & Both   & Full-length timed presentation rehearsal. \\
+2026-12-11 & 3.0 & Kostas & Final documentation polish. \\
+2026-12-12 & 3.0 & Both   & Final joint rehearsal with live notebook demonstration check and pre-submission verification. \\
 \midrule
-\multicolumn{2}{@{}l}{\textbf{Subtotal to Date}} & \multicolumn{2}{l}{Kostas: \textbf{31.0 h} \;|\; Paula: \textbf{41.0 h}} \\
+\multicolumn{2}{@{}l}{\textbf{Total}} & \multicolumn{2}{l}{Kostas: \textbf{50.0 h} \;|\; Paula: \textbf{50.0 h}} \\
 \bottomrule
 \end{tabular}
 \end{table}
