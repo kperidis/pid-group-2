@@ -12,11 +12,7 @@ ENV/
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints/
 
-# Keep directory structure, ignore heavy DRISHTI-GS dataset files
-data/DRISHTI-GS/*
-!data/DRISHTI-GS/.gitkeep
-
-# Generated results/figures (optional: keep .gitkeep, ignore generated PNGs)
+# Generated results/figures (keep .gitkeep, ignore generated PNGs)
 results/figures/*
 !results/figures/.gitkeep
 
@@ -32,8 +28,19 @@ docs/*.synctex.gz
 # Personal individual seguimiento reports (keep local, do not commit)
 docs/seguimiento_*
 
-# IDE / OS files
+# AI / editor / Office temp files & caches
+.pytest_cache/
+.antigravity/
+.cursor/
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+*.swp
+*.swo
+*.bak
+~$*
+
+# Release archives
+*.zip
+*.tar.gz
